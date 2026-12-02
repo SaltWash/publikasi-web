@@ -5,7 +5,10 @@
   "type": "module",
   "exports": {
     ".": "./src/render.mjs",
-    "./antrean": "./src/antrean.mjs"
+    "./antrean": "./src/antrean.mjs",
+    "./barcode": "./src/barcode.mjs"
   },
-  "dependencies": { "@myriaddreamin/typst-ts-node-compiler": "0.7.0" }
+  "dependencies": {
+    "@myriaddreamin/typst-ts-node-compiler": "0.7.0"
+  }
 }

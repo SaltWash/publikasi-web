@@ -19,12 +19,12 @@ const dataContoh = JSON.parse(fs.readFileSync(path.join(CONTOH, 'data.json'), 'u
 const compiler = buatKompilator();
 
 /** Kompilasi varian data contoh di folder sementara. */
-function render(ubah = (d) => d) {
+function render(ubah = (d) => d, opsi = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pub-bps-'));
   fs.cpSync(path.join(CONTOH, 'aset'), path.join(dir, 'aset'), { recursive: true });
   const data = ubah(structuredClone(dataContoh));
   fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(data));
-  const { dokumen } = kompilasi(dir, compiler);
+  const { dokumen } = kompilasi(dir, compiler, opsi);
   const ambil = (sel) => tanya(compiler, dokumen, sel).map((m) => m.value);
   fs.rmSync(dir, { recursive: true });
   return {
@@ -33,6 +33,8 @@ function render(ubah = (d) => d) {
     folio: ambil('<folio-tercetak>'),
     lanjutan: ambil('<lanjutan-tabel>'),
     jumlah: ambil('<jumlah-halaman>')[0],
+    indeks: ambil('<isi-indeks>')[0],
+    barcode: ambil('<barcode-tercetak>'),
   };
 }
 
@@ -187,5 +189,51 @@ describe('format angka Indonesia', () => {
     const res = compiler.compile({ mainFileContent: src });
     assert.ok(!res.hasError());
     kasus.forEach(([, , harap], i) => assert.equal(tanya(compiler, res.result, `<a${i}>`)[0].value, harap));
+  });
+});
+
+describe('tahap 4: grafik, indeks, barcode, panduan kover', () => {
+  const hasil = render((d) => {
+    d.penutup.indeks = [...d.penutup.indeks, 'Istilahtidakada'];
+    return d;
+  });
+  test('grafik dari data dinomori sebagai Gambar dan masuk Daftar Gambar', () => {
+    const n = hasil.data.bab.flatMap((b) => b.blok).filter((b) => b.tipe === 'gambar' || b.tipe === 'grafik').length;
+    assert.equal(hasil.r.gambar.length, n);
+    assert.ok(hasil.data.bab.flatMap((b) => b.blok).some((b) => b.tipe === 'grafik'));
+  });
+  test('indeks: urut abjad, halaman Arab di dalam isi, istilah tanpa kemunculan tidak dicetak', () => {
+    const e = hasil.indeks;
+    assert.ok(e.length >= 5, JSON.stringify(e));
+    const nama = e.map((x) => x.istilah);
+    assert.deepEqual(nama, [...nama].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())));
+    assert.ok(!nama.includes('Istilahtidakada'));
+    const nArab = hasil.r.akhirIsi - hasil.r.awalIsi + 1;
+    for (const x of e) for (const h of x.hal) assert.ok(/^\d+$/.test(h) && Number(h) >= 1 && Number(h) <= nArab, `${x.istilah}: ${h}`);
+    // Urutan penutup: Daftar Pustaka, Indeks, lalu Lampiran.
+    const j = hasil.r.judulBagian.map((h) => h.judul);
+    assert.ok(j.indexOf('Daftar Pustaka') < j.indexOf('Indeks') && j.indexOf('Indeks') < j.indexOf('Lampiran'), j.join(' | '));
+    ujiInvarian(hasil);
+  });
+  test('barcode ISSN tercetak di placeholder kover belakang', () => {
+    assert.equal(hasil.barcode.length, 1);
+    assert.match(hasil.barcode[0], /^977\d{10}$/);
+  });
+  test('ISBN tanpa ISSN → barcode ISBN; nomor tidak valid → tanpa barcode', () => {
+    const isbn = render((d) => { delete d.meta.issn; d.meta.isbn = '978-0-306-40615-7'; return d; });
+    assert.deepEqual(isbn.barcode, ['9780306406157']);
+    const salah = render((d) => { d.meta.issn = '0000-0001'; return d; });
+    assert.deepEqual(salah.barcode, []);
+  });
+  test('panduan kover: spesifikasi + kover depan + kover belakang', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pub-bps-'));
+    fs.cpSync(path.join(CONTOH, 'aset'), path.join(dir, 'aset'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(dataContoh));
+    const { dokumen } = kompilasi(dir, compiler, { mode: 'panduan-kover', halaman: 36 });
+    fs.rmSync(dir, { recursive: true });
+    const pdfTeks = compiler.pdf(dokumen);
+    assert.ok(pdfTeks.length > 1000);
+    assert.equal(tanya(compiler, dokumen, '<barcode-tercetak>').length, 1);
+    assert.equal(tanya(compiler, dokumen, '<ringkasan>').length, 0); // bukan buku
   });
 });

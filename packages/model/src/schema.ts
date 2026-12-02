@@ -156,8 +156,32 @@ export const BlokGambar = z.object({
   sumber: teksPendek.optional(),
 });
 
+/**
+ * Grafik dari data, digambar template sebagai vektor dengan font dan format
+ * angka publikasi. Jenis mengikuti Pedoman Gbr. 41: perbandingan (batang),
+ * komposisi (batang bertumpuk), perubahan waktu (garis).
+ */
+export const BlokGrafik = z.object({
+  tipe: z.literal('grafik'),
+  jenis: z.enum(['batang', 'batang-horizontal', 'batang-bertumpuk', 'garis']),
+  judul: teksPendek,
+  /** Label sumbu kategori, mis. tahun atau nama kecamatan. */
+  kategori: z.array(teksPendek).min(1).max(60),
+  seri: z.array(z.object({ nama: teksPendek, nilai: z.array(z.number().nullable()).max(60) })).min(1).max(8),
+  /** Satuan pada sumbu nilai, mis. "persen" atau "ribu jiwa". */
+  satuan: teksPendek.optional(),
+  desimal: z.number().int().min(0).max(4).optional(),
+  /** Tampilkan nilai pada batang/titik. */
+  labelNilai: z.boolean().optional(),
+  /** Garis tolok ukur, mis. rata-rata provinsi. */
+  garisAcuan: z.object({ nilai: z.number(), label: teksPendek }).optional(),
+  lebar: z.enum(['penuh', 'tiga-perempat', 'setengah']).optional(),
+  catatan: z.array(Teks).max(30).optional(),
+  sumber: teksPendek.optional(),
+});
+
 export const Blok = z.discriminatedUnion('tipe', [
-  BlokParagraf, BlokSubjudul, BlokDaftar, BlokSorotan, BlokTabel, BlokGambar, BlokPindahHalaman,
+  BlokParagraf, BlokSubjudul, BlokDaftar, BlokSorotan, BlokTabel, BlokGambar, BlokGrafik, BlokPindahHalaman,
 ]);
 
 export const Bab = z.object({
@@ -175,6 +199,11 @@ export const Bab = z.object({
 export const Lampiran = z.object({ judul: teksPendek, blok: z.array(Blok).max(5000) });
 export const Penutup = z.object({
   daftarPustaka: z.array(Teks).max(2000).optional(),
+  /**
+   * Indeks subjek: istilah yang dicari pembaca. Halaman diisi otomatis dari
+   * kemunculan istilah (tanpa membedakan huruf besar/kecil) di isi bab.
+   */
+  indeks: z.array(teksPendek).max(1000).optional(),
   glosarium: z.array(z.object({ istilah: teksPendek, definisi: Teks })).max(2000).optional(),
   lampiran: z.array(Lampiran).max(200).optional(),
 });
@@ -208,6 +237,7 @@ export type Pengantar = z.infer<typeof Pengantar>;
 export type Blok = z.infer<typeof Blok>;
 export type BlokTabel = z.infer<typeof BlokTabel>;
 export type BlokGambar = z.infer<typeof BlokGambar>;
+export type BlokGrafik = z.infer<typeof BlokGrafik>;
 export type Bab = z.infer<typeof Bab>;
 export type Penutup = z.infer<typeof Penutup>;
 export type Publikasi = z.infer<typeof Publikasi>;

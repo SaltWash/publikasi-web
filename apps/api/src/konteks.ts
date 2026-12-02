@@ -14,7 +14,7 @@ export const TINGKAT_PERAN: Record<Peran, number> = { pembaca: 1, penulis: 2, pe
 
 /** Antarmuka antrean render (packages/render/src/antrean.mjs). */
 export interface Perender {
-  render(berkas: Array<[string, Uint8Array]>, opsi?: { mode?: 'final' | 'draf' }): Promise<{
+  render(berkas: Array<[string, Uint8Array]>, opsi?: { mode?: 'final' | 'draf' | 'panduan-kover'; halaman?: number }): Promise<{
     pdf: Buffer;
     ringkasan: any;
     jumlahHalaman: { romawi: number; arab: number } | null;

@@ -8,6 +8,7 @@ dan aturan wajib lainnya diterapkan otomatis oleh template Typst.
 
 - **Tahap 1 (selesai):** template buku Typst dan uji paginasi.
 - **Tahap 2 (selesai):** API (`apps/api`) untuk login, proyek, anggota dan peran, bab dengan kunci, aset, revisi, dan ekspor PDF.
+- **Tahap 4 (selesai):** grafik dari data, indeks subjek otomatis, barcode ISBN/ISSN, dan panduan desain kover.
 - **Tahap 3 (selesai):** editor web (`apps/web`) dengan formulir, editor bab berbasis blok, tabel dengan tempel dari Excel, unggah gambar/kover/pembatas, pratinjau per bentang, serta ekspor PDF draf dan final.
 
 | Folder | Isi |
@@ -74,6 +75,10 @@ untuk gambar, pembatas bab, dan kover jadi.
   - kepala tabel diulang dengan judul `Lanjutan Tabel x.y` bila berlanjut ke halaman berikutnya
   - opsi halaman lanskap untuk tabel lebar
 - Gambar: catatan dan sumber ditaruh sebelum judul (judul di bawah).
+- Grafik dari data (batang, batang horizontal, batang bertumpuk, garis, opsional garis acuan) digambar sebagai vektor dengan font dan format angka publikasi. Seri dibedakan dengan warna sekaligus gaya garis dan penanda agar tetap terbaca dalam cetak hitam putih.
+- Indeks subjek: penulis cukup mendaftar istilah. Halaman kemunculan diisi otomatis, diurutkan menurut abjad, dan ditempatkan setelah daftar pustaka.
+- Barcode EAN-13 dari ISSN (awalan 977) atau ISBN, setelah digit pemeriksanya divalidasi. Barcode tampil di kover belakang placeholder dan tersedia sebagai SVG untuk desainer.
+- Panduan desain kover (PDF) berisi spesifikasi ukuran dan bleed, judul yang harus persis, posisi katalog/ISSN, aturan Garuda, nama BPS, perkiraan tebal punggung, serta kover berzona dengan data publikasi.
 
 ## Aset resmi
 

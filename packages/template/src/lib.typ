@@ -82,7 +82,7 @@
 // Template
 // ---------------------------------------------------------------------------
 
-#let buku(data, aset: p => "/proyek/" + p, draf: false) = {
+#let buku(data, aset: p => "/proyek/" + p, draf: false, panduan-kover: false, halaman-buku: none) = {
   let g = data.at("gaya", default: (:))
   let meta = data.meta
 
@@ -362,6 +362,213 @@
     )))
   }
 
+  // Grafik vektor dari data (Pedoman §4.4.3, Gbr. 41). Seri dibedakan dengan
+  // warna sekaligus gaya garis/penanda agar tetap terbaca bila dicetak hitam putih.
+  let warna-seri = (aksen, rgb("#d9822b"), rgb("#2e8b57"), rgb("#7b5ea7"), rgb("#8c8c8c"), rgb("#c0392b"), rgb("#17a2b8"), rgb("#6b4f2a"))
+  let garis-seri = ("solid", "dashed", "dotted", "dash-dotted", "densely-dashed", "loosely-dotted", "solid", "dashed")
+  let penanda(i, x, y, warna) = {
+    let r = 2.4pt
+    let bentuk = calc.rem(i, 4)
+    let isi = if bentuk == 0 { circle(radius: r, fill: warna, stroke: none) }
+      else if bentuk == 1 { rect(width: 2 * r, height: 2 * r, fill: warna, stroke: none) }
+      else if bentuk == 2 { polygon(fill: warna, (r, 0pt), (2 * r, 2 * r), (0pt, 2 * r)) }
+      else { rotate(45deg, rect(width: 1.6 * r, height: 1.6 * r, fill: white, stroke: 1pt + warna)) }
+    place(top + left, dx: x - r, dy: y - r, box(width: 2 * r, height: 2 * r, align(center + horizon, isi)))
+  }
+  let langkah-rapi(rentang) = {
+    if rentang <= 0 { return 1 }
+    let kasar = rentang / 5
+    let e = calc.floor(calc.log(kasar, base: 10))
+    let f = kasar / calc.pow(10.0, e)
+    let n = if f <= 1 { 1 } else if f <= 2 { 2 } else if f <= 5 { 5 } else { 10 }
+    n * calc.pow(10.0, e)
+  }
+  let desimal-langkah(l) = if l >= 1 { 0 } else { calc.min(4, calc.ceil(-calc.log(l, base: 10) - 0.0001)) }
+
+  let gambar-grafik(b) = layout(ukuran-wadah => {
+    let fs = ukuran * 0.74
+    set text(font: font-judul, size: fs)
+    let kat = b.kategori
+    let seri = b.seri
+    let nk = kat.len()
+    let ns = seri.len()
+    let jenis = b.jenis
+    let des = b.at("desimal", default: none)
+    let acuan = b.at("garisAcuan", default: none)
+    let label-nilai = b.at("labelNilai", default: false)
+    let tumpuk = jenis == "batang-bertumpuk"
+    let horizontal = jenis == "batang-horizontal"
+
+    // Rentang nilai.
+    let nilai-kat(i) = seri.map(s => s.nilai.at(i, default: none)).filter(v => v != none)
+    let semua = if tumpuk {
+      let pos = range(nk).map(i => nilai-kat(i).filter(v => v > 0).sum(default: 0))
+      let neg = range(nk).map(i => nilai-kat(i).filter(v => v < 0).sum(default: 0))
+      pos + neg
+    } else { seri.map(s => s.nilai.filter(v => v != none)).flatten() }
+    if acuan != none { semua.push(acuan.nilai) }
+    if semua.len() == 0 { semua = (0, 1) }
+    let vmin = calc.min(0, ..semua)
+    let vmaks = calc.max(0, ..semua)
+    // Grafik garis tidak harus mulai dari nol.
+    if jenis == "garis" and vmin >= 0 {
+      let lo = calc.min(..semua)
+      if lo > 0 and (vmaks - lo) / vmaks < 0.6 { vmin = lo - (vmaks - lo) * 0.25 }
+    }
+    let l = langkah-rapi(vmaks - vmin)
+    let sumbu-min = calc.floor(vmin / l) * l
+    let sumbu-maks = calc.ceil(vmaks / l) * l
+    if sumbu-maks == sumbu-min { sumbu-maks = sumbu-min + l }
+    let d-sumbu = desimal-langkah(l)
+    let d-label = if des != none { des } else { d-sumbu }
+    let tik = range(int(calc.round((sumbu-maks - sumbu-min) / l)) + 1).map(i => sumbu-min + i * l)
+    let teks-tik = tik.map(v => format-angka(v, desimal: d-sumbu))
+
+    let W = ukuran-wadah.width
+    let lebar-tik = calc.max(..teks-tik.map(t => measure(text(size: fs, t)).width)) + 4pt
+    let lebar-kat = if horizontal { calc.min(W * 0.38, calc.max(..kat.map(t => measure(text(size: fs, t)).width)) + 6pt) } else { 0pt }
+    let kiri = if horizontal { lebar-kat } else { lebar-tik }
+    let atas = if b.at("satuan", default: none) != none { fs * 2.2 } else { fs }
+    let bawah = fs * 2.6
+    let tinggi-plot = if horizontal { calc.max(nk * (fs * (if tumpuk { 1.9 } else { 1.2 + 1.1 * ns })), W * 0.25) } else { W * 0.42 }
+    let lebar-plot = W - kiri - (if acuan != none { 0pt } else { 4pt }) - 2pt
+    let H = atas + tinggi-plot + bawah
+
+    let pos(v) = (v - sumbu-min) / (sumbu-maks - sumbu-min)
+    // Koordinat: vertikal → y dari atas; horizontal → x dari kiri plot.
+    let y(v) = atas + tinggi-plot * (1 - pos(v))
+    let x(v) = kiri + lebar-plot * pos(v)
+    let pita = (if horizontal { tinggi-plot } else { lebar-plot }) / nk
+    let lebar-grup = pita * 0.72
+    let lebar-batang = if tumpuk or jenis == "garis" { lebar-grup } else { lebar-grup / ns }
+    let teks-nilai(v) = box(fill: white, inset: (x: 1pt), outset: (y: 1pt), format-angka(v, desimal: d-label))
+    let abu = luma(82%)
+
+    block(width: W, height: H, {
+      // Satuan di atas sumbu nilai.
+      if b.at("satuan", default: none) != none {
+        place(top + left, dx: 0pt, dy: 0pt, text(fill: luma(35%))[(#b.satuan)])
+      }
+      // Garis bantu dan label sumbu nilai.
+      for (i, v) in tik.enumerate() {
+        if horizontal {
+          place(top + left, dx: x(v), dy: atas, line(length: tinggi-plot, angle: 90deg, stroke: 0.4pt + abu))
+          place(top + left, dx: x(v) - 20pt, dy: atas + tinggi-plot + 3pt, box(width: 40pt, align(center, teks-tik.at(i))))
+        } else {
+          place(top + left, dx: kiri, dy: y(v), line(length: lebar-plot, stroke: 0.4pt + abu))
+          place(top + left, dx: 0pt, dy: y(v) - fs * 0.6, box(width: lebar-tik - 4pt, align(right, teks-tik.at(i))))
+        }
+      }
+      // Garis nol tegas bila ada nilai negatif.
+      if sumbu-min < 0 {
+        if horizontal { place(top + left, dx: x(0), dy: atas, line(length: tinggi-plot, angle: 90deg, stroke: 0.8pt + luma(30%))) }
+        else { place(top + left, dx: kiri, dy: y(0), line(length: lebar-plot, stroke: 0.8pt + luma(30%))) }
+      }
+      // Label kategori (tampilkan sebagian bila terlalu rapat).
+      let lompat = if horizontal { 1 } else { calc.max(1, calc.ceil(nk * fs * 2.4 / lebar-plot)) }
+      for (i, k) in kat.enumerate() {
+        if calc.rem(i, lompat) != 0 { continue }
+        if horizontal {
+          place(top + left, dx: 0pt, dy: atas + pita * i, box(width: lebar-kat - 6pt, height: pita, align(right + horizon, par(justify: false, leading: 0.3em, k))))
+        } else {
+          place(top + left, dx: kiri + pita * i, dy: atas + tinggi-plot + 3pt, box(width: pita * lompat, align(center, par(justify: false, leading: 0.3em, k))))
+        }
+      }
+      // Garis acuan (tolok ukur).
+      if acuan != none {
+        if horizontal {
+          place(top + left, dx: x(acuan.nilai), dy: atas, line(length: tinggi-plot, angle: 90deg, stroke: (paint: luma(20%), thickness: 0.9pt, dash: "dashed")))
+        } else {
+          place(top + left, dx: kiri, dy: y(acuan.nilai), line(length: lebar-plot, stroke: (paint: luma(20%), thickness: 0.9pt, dash: "dashed")))
+        }
+      }
+      // Data.
+      if jenis == "garis" {
+        for (si, s) in seri.enumerate() {
+          let w = warna-seri.at(calc.rem(si, warna-seri.len()))
+          let titik = range(nk).map(i => {
+            let v = s.nilai.at(i, default: none)
+            if v == none { none } else { (kiri + pita * (i + 0.5), y(v), v) }
+          })
+          for i in range(1, nk) {
+            let a = titik.at(i - 1)
+            let c = titik.at(i)
+            if a != none and c != none {
+              place(top + left, line(start: (a.at(0), a.at(1)), end: (c.at(0), c.at(1)),
+                stroke: (paint: w, thickness: 1.6pt, dash: garis-seri.at(calc.rem(si, garis-seri.len())))))
+            }
+          }
+          for t in titik {
+            if t == none { continue }
+            penanda(si, t.at(0), t.at(1), w)
+            if label-nilai {
+              place(top + left, dx: t.at(0) - 20pt, dy: t.at(1) - fs * 1.7, box(width: 40pt, align(center, text(fill: w, teks-nilai(t.at(2))))))
+            }
+          }
+        }
+      } else {
+        for i in range(nk) {
+          let awal-grup = pita * i + (pita - lebar-grup) / 2
+          let alas-pos = 0.0
+          let alas-neg = 0.0
+          for (si, s) in seri.enumerate() {
+            let v = s.nilai.at(i, default: none)
+            if v == none { continue }
+            let w = warna-seri.at(calc.rem(si, warna-seri.len()))
+            let (v0, v1) = if tumpuk {
+              if v >= 0 { let r = (alas-pos, alas-pos + v); alas-pos += v; r } else { let r = (alas-neg + v, alas-neg); alas-neg += v; r }
+            } else { (calc.min(0, v), calc.max(0, v)) }
+            let geser = if tumpuk { 0pt } else { lebar-batang * si }
+            if horizontal {
+              let y0 = atas + awal-grup + geser
+              place(top + left, dx: x(v0), dy: y0, rect(width: calc.max(0pt, x(v1) - x(v0)), height: lebar-batang * 0.92, fill: w, stroke: none))
+              if label-nilai and not tumpuk {
+                place(top + left, dx: x(v1) + 2pt, dy: y0 + lebar-batang * 0.46 - fs * 0.55, teks-nilai(v))
+              }
+            } else {
+              let x0 = kiri + awal-grup + geser
+              place(top + left, dx: x0, dy: y(v1), rect(width: lebar-batang * 0.92, height: calc.max(0pt, y(v0) - y(v1)), fill: w, stroke: none))
+              if label-nilai and not tumpuk {
+                place(top + left, dx: x0 - 10pt, dy: y(v1) - fs * 1.3, box(width: lebar-batang * 0.92 + 20pt, align(center, teks-nilai(v))))
+              }
+            }
+          }
+        }
+      }
+      // Sumbu.
+      if horizontal { place(top + left, dx: kiri, dy: atas, line(length: tinggi-plot, angle: 90deg, stroke: 0.6pt + luma(40%))) }
+      else { place(top + left, dx: kiri, dy: atas + tinggi-plot, line(length: lebar-plot, stroke: 0.6pt + luma(40%))) }
+    })
+    // Legenda: seri (bila lebih dari satu) dan garis acuan, di luar bidang data agar tidak menutupi label nilai.
+    if ns > 1 or acuan != none {
+      align(center, {
+        for (si, s) in (if ns > 1 { seri } else { () }).enumerate() {
+          let w = warna-seri.at(calc.rem(si, warna-seri.len()))
+          let contoh = if jenis == "garis" {
+            box(width: 18pt, height: fs, {
+              place(left + horizon, line(length: 18pt, stroke: (paint: w, thickness: 1.6pt, dash: garis-seri.at(calc.rem(si, garis-seri.len())))))
+              penanda(si, 9pt, fs / 2, w)
+            })
+          } else { box(width: 9pt, height: 9pt, fill: w) }
+          box(contoh); h(4pt); box(s.nama); h(12pt)
+        }
+        if acuan != none {
+          box(width: 18pt, height: fs, place(left + horizon, line(length: 18pt, stroke: (paint: luma(20%), thickness: 0.9pt, dash: "dashed"))))
+          h(4pt); box[#acuan.label (#format-angka(acuan.nilai, desimal: d-label))]
+        }
+      })
+    }
+  })
+
+  let grafik(b) = {
+    let w = (penuh: 100%, "tiga-perempat": 75%, setengah: 50%).at(b.at("lebar", default: "penuh"))
+    align(center, block(width: w, figure(
+      kind: image, supplement: [Gambar],
+      caption: figure.caption(position: bottom, [#b.judul]),
+      { gambar-grafik(b); catatan-sumber(b) },
+    )))
+  }
+
   let blok(b, bernomor: true) = {
     let t = b.tipe
     if t == "paragraf" { par(teks(b.teks)) }
@@ -389,6 +596,7 @@
       } else { tabel(b, bernomor: bernomor) }
     }
     else if t == "gambar" { gambar(b) }
+    else if t == "grafik" { grafik(b) }
     else if t == "pindah-halaman" { pagebreak(weak: true) }
     else { panic("Tipe blok tidak dikenal: " + t) }
   }
@@ -458,6 +666,36 @@
     place(bottom + right, label-zona[Kover depan: unggah desain jadi \ ukuran #angka-cm(W / 1cm) × #angka-cm(H / 1cm) cm])
   })
 
+  // Barcode EAN-13 dari perender (data._barcode: pola 95 modul, digit, label).
+  let barcode = data.at("_barcode", default: none)
+  let gambar-barcode(b, modul: 0.33mm) = {
+    let tinggi = 22.85mm
+    let runs = ()
+    let i = 0
+    while i < 95 {
+      if b.pola.at(i) == "1" {
+        let j = i
+        while j < 95 and b.pola.at(j) == "1" { j += 1 }
+        runs.push((i, j))
+        i = j
+      } else { i += 1 }
+    }
+    let tenang = 11 * modul
+    box(width: 95 * modul + 2 * tenang, height: tinggi + 9mm, fill: white, {
+      [#metadata(b.ean)<barcode-tercetak>]
+      set text(font: font-nama-bps, size: 8pt, fill: black)
+      place(top + center, b.label)
+      for (a, z) in runs {
+        let panjang = if a < 3 or (a >= 45 and a < 50) or a >= 92 { tinggi + 2.5mm } else { tinggi }
+        place(top + left, dx: tenang + a * modul, dy: 4.5mm, rect(width: (z - a) * modul, height: panjang, fill: black, stroke: none))
+      }
+      let yd = 4.5mm + tinggi + 0.6mm
+      place(top + left, dx: 0pt, dy: yd, box(width: tenang - 1mm, align(right, b.ean.at(0))))
+      place(top + left, dx: tenang + 3 * modul, dy: yd, box(width: 42 * modul, align(center, text(tracking: 0.12em, b.ean.slice(1, 7)))))
+      place(top + left, dx: tenang + 50 * modul, dy: yd, box(width: 42 * modul, align(center, text(tracking: 0.12em, b.ean.slice(7)))))
+    })
+  }
+
   let kover-belakang-placeholder() = block(width: W, height: H, fill: luma(96%), inset: (x: 1.6cm, y: 1.4cm), {
     place(center + horizon, rotate(-35deg, text(font: font-judul, size: 34pt, weight: "bold", fill: luma(88%))[PLACEHOLDER KOVER]))
     place(top + right, zona(3cm, 2cm)[Logo sensus/promosi resmi bila berlaku])
@@ -476,7 +714,9 @@
       if pn.at("surel", default: none) != none [ \ Surel: #pn.surel]
     }))
     let kode = if meta.at("issn", default: none) != none { "ISSN " + meta.issn } else if meta.at("isbn", default: none) != none { "ISBN " + meta.isbn } else { none }
-    if kode != none {
+    if barcode != none {
+      place(bottom + right, gambar-barcode(barcode))
+    } else if kode != none {
       place(bottom + right, box(width: 4.2cm, height: 2.4cm, fill: white, stroke: 0.5pt + luma(60%), inset: 5pt,
         align(center + horizon, label-zona[Barcode #kode \ hitam di atas putih])))
     }
@@ -584,9 +824,18 @@
   // membuat daftar (ambang ≥ 3, §4.2.6) tidak bergantung pada hasil tata letak.
   let semua-blok = data.bab.map(b => b.blok).flatten()
   let n-tabel = semua-blok.filter(b => b.tipe == "tabel").len()
-  let n-gambar = semua-blok.filter(b => b.tipe == "gambar").len()
+  let n-gambar = semua-blok.filter(b => b.tipe == "gambar" or b.tipe == "grafik").len()
   let penutup = data.at("penutup", default: (:))
   if penutup == none { penutup = (:) }
+
+  // Indeks subjek: setiap kemunculan istilah di isi bab ditandai; halaman
+  // dikumpulkan otomatis setelah tata letak (Pedoman §4.5).
+  let istilah-indeks = penutup.at("indeks", default: ()).map(t => t.trim()).filter(t => t != "").dedup()
+  let esc-regex(s) = s.replace(regex("[.*+?^${}()|\\[\\]\\\\]"), m => "\\" + m.text)
+  let tandai-indeks(isi) = istilah-indeks.fold(isi, (acc, t) => {
+    show regex("(?i)\\b" + esc-regex(t) + "\\b"): it => [#it#metadata(t)<indeks>]
+    acc
+  })
   let lampiran = penutup.at("lampiran", default: ())
   let n-lampiran = lampiran.len()
 
@@ -601,6 +850,46 @@
   // ===========================================================================
   // Susunan buku
   // ===========================================================================
+
+  // --- Mode panduan kover: spesifikasi + kover depan/belakang berzona -------
+  if panduan-kover {
+    let batas-aman(isi) = {
+      isi
+      place(top + left, dx: 1cm, dy: 1cm, rect(width: W - 2cm, height: H - 2cm, stroke: (paint: rgb("#d0021b"), dash: "dashed", thickness: 0.6pt)))
+      place(top + left, dx: 1.1cm, dy: 0.45cm, text(font: font-judul, size: 6.5pt, fill: rgb("#d0021b"))[Batas aman 1 cm: teks dan logo di dalam garis ini. Untuk cetak, perpanjang latar 3 mm melewati tepi (bleed).])
+    }
+    set text(font: font-judul)
+    set par(justify: false)
+    m-tanpa-marginal
+    text(size: 18pt, weight: "bold", fill: aksen)[Panduan desain kover]
+    linebreak()
+    text(size: 12pt, judul-buku)
+    v(1em)
+    let tebal = if halaman-buku != none { halaman-buku / 2 * 0.01 } else { none } // cm, HVS 80 g ±0,1 mm per lembar
+    let baris = (
+      ([Ukuran jadi], [#angka-cm(W / 1cm) × #angka-cm(H / 1cm) cm (lebar × tinggi)]),
+      ([Bleed untuk cetak], [3 mm di setiap sisi; ukuran berkas dengan bleed #angka-cm(W / 1cm + 0.6) × #angka-cm(H / 1cm + 0.6) cm]),
+      ([Format unggahan], [PDF atau SVG (vektor), atau PNG/JPEG ≥ 300 ppi pada ukuran jadi]),
+      ([Judul], [Persis: *#judul-buku*#if meta.at("anakJudul", default: none) != none [; anak judul: #meta.anakJudul]#if edisi != none [; edisi: #edisi]. Tanpa font dekoratif.]),
+      ([Kanan atas depan], [Katalog: #meta.katalog#if meta.at("issn", default: none) != none [, di bawahnya ISSN #meta.issn]]),
+      ([Garuda], if meta.at("garuda", default: false) [Ya, kiri atas; posisinya lebih tinggi dari logo lain dan bagian bawahnya sejajar katalog/ISSN.] else [Tidak dipakai (hanya untuk buku eksternal pusat yang ditandatangani Kepala BPS).]),
+      ([Logo dan nama BPS], [Bawah kover depan. Nama Arial Bold Italic kapital, warna CMYK 100/0/0/0, putih, atau hitam; BPS daerah ditulis dua baris. Logo tanpa bayangan, emboss, atau garis tepi.]),
+      ([Kover belakang], [Tanpa abstraksi. Slogan DATA MENCERDASKAN BANGSA di tengah. Kiri bawah: logo, nama, dan alamat penerbit. Kanan bawah: barcode#if barcode != none [ #barcode.label (berkas barcode tersedia untuk diunduh)], hitam di atas putih.]),
+      ([Punggung], if tebal != none [Perkiraan tebal #angka-cm(tebal) cm untuk #halaman-buku halaman pada HVS 80 g (cek ke percetakan). #if tebal >= 0.8 [Tebal ≥ 0,8 cm: judul ditulis menurun dari atas, tahun di bawah, logo BPS tegak di atas, sisakan 3 cm dari bawah untuk kode pustaka.] else [Kurang dari 0,8 cm: punggung tanpa teks wajib.]] else [Hitung dari jumlah halaman dan gramatur kertas.]),
+      ([Lain-lain], [Buku rilis Agustus wajib memuat logo HUT RI tahun bersangkutan. Logo sensus di kanan atas kover belakang bila sedang dipromosikan. Cantumkan sumber ilustrasi pada halaman katalog.]),
+    )
+    table(columns: (4.2cm, 1fr), stroke: none, inset: (x: 0pt, y: 5pt), row-gutter: 2pt,
+      ..baris.map(((a, b)) => (text(weight: "bold", a), b)).flatten())
+    v(1em)
+    text(size: 8.5pt, fill: luma(40%))[Halaman berikut memperlihatkan zona wajib pada kover depan dan belakang dengan data publikasi ini. Rujukan: Pedoman Pembuatan Publikasi BPS 2023 §4.2.]
+    pagebreak()
+    penuh(batas-aman(kover-depan-placeholder()))
+    m-tanpa-marginal
+    pagebreak()
+    penuh(batas-aman(kover-belakang-placeholder()))
+    m-tanpa-marginal
+    return
+  }
 
   // Kover depan dan baliknya (tidak dihitung).
   kover("depan")
@@ -678,7 +967,7 @@
       v(0.5em)
       line(length: 3cm, stroke: 2pt + aksen)
     })
-    for b in bab.blok { blok(b) }
+    tandai-indeks({ for b in bab.blok { blok(b) } })
     m-akhir
   }
 
@@ -697,6 +986,31 @@
     bagian-penutup("Daftar Pustaka", {
       set par(hanging-indent: 1.5em, justify: false, spacing: 0.65em)
       for p in pustaka { par(teks(p)) }
+    })
+  }
+  if istilah-indeks.len() > 0 {
+    bagian-penutup("Indeks", context {
+      let awal = hal-awal-isi()
+      let q-akhir = query(<akhir-isi>)
+      let akhir = if q-akhir.len() > 0 { q-akhir.first().location().page() } else { 999999 }
+      let semua = query(<indeks>)
+      let entri = istilah-indeks.map(t => {
+        let hal = semua.filter(m => m.value == t).map(m => m.location().page()).filter(p => p >= awal and p <= akhir).dedup().sorted()
+        (istilah: t, hal: hal)
+      }).filter(e => e.hal.len() > 0).sorted(key: e => lower(e.istilah))
+      [#metadata(entri.map(e => (istilah: e.istilah, hal: e.hal.map(folio-untuk))))<isi-indeks>]
+      set par(justify: false, hanging-indent: 1em, spacing: 0.45em)
+      columns(2, gutter: 1.2cm, {
+        let huruf = none
+        for e in entri {
+          let h = upper(e.istilah.clusters().first())
+          if h != huruf {
+            huruf = h
+            block(above: 1em, below: 0.5em, text(font: font-judul, weight: "bold", fill: aksen, h))
+          }
+          par[#e.istilah, #e.hal.map(folio-untuk).join(", ")]
+        }
+      })
     })
   }
   let glosarium = penutup.at("glosarium", default: ())

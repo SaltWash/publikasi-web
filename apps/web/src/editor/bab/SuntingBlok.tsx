@@ -6,6 +6,7 @@ import { useUrungkan } from '../../komponen.tsx';
 import { TeksKaya, blokKeDoc, docKeBlok, paragrafKeDoc, docKeParagraf } from './TeksKaya.tsx';
 import { EditorTabel, tabelBaru } from './EditorTabel.tsx';
 import { EditorGambar } from './EditorGambar.tsx';
+import { EditorGrafik, grafikBaru } from './EditorGrafik.tsx';
 import { Isian } from '../../komponen.tsx';
 
 type Segmen =
@@ -106,13 +107,14 @@ export function SuntingBlok({ blok, onUbah, nonaktif, kunciGen, dalamLampiran }:
 
 function namaBlok(s: Segmen) {
   if (s.jenis === 'teks') return 'Narasi';
-  return ({ tabel: 'Tabel', gambar: 'Gambar', sorotan: 'Sorotan', 'pindah-halaman': 'Pindah halaman' } as Record<string, string>)[s.blok.tipe] ?? s.blok.tipe;
+  return ({ tabel: 'Tabel', gambar: 'Gambar', grafik: 'Grafik', sorotan: 'Sorotan', 'pindah-halaman': 'Pindah halaman' } as Record<string, string>)[s.blok.tipe] ?? s.blok.tipe;
 }
 
 function Kartu({ blok, onUbah, nonaktif }: { blok: Blok; onUbah: (b: Blok) => void; nonaktif?: boolean }) {
   switch (blok.tipe) {
     case 'tabel': return <EditorTabel tabel={blok} onUbah={onUbah} nonaktif={nonaktif} />;
     case 'gambar': return <EditorGambar gambar={blok} onUbah={onUbah} nonaktif={nonaktif} />;
+    case 'grafik': return <EditorGrafik grafik={blok} onUbah={onUbah} nonaktif={nonaktif} />;
     case 'sorotan': return (
       <div className="sorotan-edit">
         <Isian label="Judul sorotan" nilai={blok.judul} nonaktif={nonaktif} onUbah={(v) => onUbah({ ...blok, judul: v || undefined })} placeholder="Sorotan" />
@@ -136,7 +138,8 @@ function Sisipkan({ onPilih, akhir }: { onPilih: (b: Blok | 'teks') => void; akh
         <div className="menu-sisip" role="menu">
           <button type="button" role="menuitem" onClick={() => pilih('teks')}>Narasi</button>
           <button type="button" role="menuitem" onClick={() => pilih(tabel)}>Tabel</button>
-          <button type="button" role="menuitem" onClick={() => pilih(gambar)}>Gambar, grafik, atau infografis</button>
+          <button type="button" role="menuitem" onClick={() => pilih(grafikBaru())}>Grafik dari data</button>
+          <button type="button" role="menuitem" onClick={() => pilih(gambar)}>Gambar atau infografis (berkas)</button>
           <button type="button" role="menuitem" onClick={() => pilih({ tipe: 'sorotan', judul: 'Sorotan', teks: [] })}>Sorotan</button>
           <button type="button" role="menuitem" onClick={() => pilih({ tipe: 'pindah-halaman' })}>Pindah halaman</button>
           <button type="button" onClick={() => setBuka(false)}>Batal</button>

@@ -35,7 +35,7 @@ export class AntreanRender {
 
   /**
    * @param {Array<[string, Uint8Array]>} berkas  berkas proyek, termasuk "data.json"
-   * @param {{mode?: 'final'|'draf'}} opsi
+   * @param {{mode?: 'final'|'draf'|'panduan-kover', halaman?: number}} opsi
    */
   render(berkas, opsi = {}) {
     const id = ++this.#id;
@@ -43,7 +43,7 @@ export class AntreanRender {
       this.#tunggu.set(id, { resolve, reject });
       const w = this.#pastikanWorker();
       w.ref();
-      w.postMessage({ id, berkas, mode: opsi.mode ?? 'final' });
+      w.postMessage({ id, berkas, mode: opsi.mode ?? 'final', halaman: opsi.halaman });
     });
   }
 

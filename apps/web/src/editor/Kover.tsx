@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { boleh, type CatatanPeriksa } from '../api.ts';
+import { api, boleh, GalatApi, unduh, type CatatanPeriksa } from '../api.ts';
 import { Bagian, DaftarCatatan } from '../komponen.tsx';
 import { useEditor } from './Editor.tsx';
 import { PilihAset, Pratilik, useInfoAset, type Penggunaan } from './PilihAset.tsx';
@@ -29,6 +29,34 @@ function SlotBerkas({ judul, jalur, penggunaan, onPilih, onHapus, keterangan, no
   );
 }
 
+/** Bahan untuk desainer kover: panduan berzona dan berkas barcode. */
+function UnduhanDesainer() {
+  const { toko, k } = useEditor();
+  const [sibuk, setSibuk] = useState(false);
+  const [pesan, setPesan] = useState('');
+  const ambil = async (jalur: string, nama: string) => {
+    setSibuk(true);
+    setPesan('');
+    try {
+      await toko.tuntaskan();
+      unduh(await api.get(`/proyek/${k.id}/${jalur}`), nama);
+    } catch (e) {
+      setPesan(e instanceof GalatApi ? e.message : 'Unduhan gagal');
+    } finally {
+      setSibuk(false);
+    }
+  };
+  const adaNomor = !!(k.data.meta.issn || k.data.meta.isbn);
+  return (
+    <div className="aksi">
+      <button type="button" disabled={sibuk} onClick={() => ambil('panduan-kover.pdf', `Panduan kover - ${k.judul}.pdf`)}>{sibuk ? 'Menyusun…' : 'Unduh panduan kover (PDF)'}</button>
+      <button type="button" disabled={sibuk || !adaNomor} title={adaNomor ? undefined : 'Isi ISSN atau ISBN di Informasi publikasi'}
+        onClick={() => ambil('barcode.svg', 'barcode.svg')}>Unduh barcode (SVG)</button>
+      {pesan && <span className="pesan-galat kecil" role="alert">{pesan}</span>}
+    </div>
+  );
+}
+
 export function FormKover() {
   const { toko, k } = useEditor();
   const nonaktif = !boleh(k.peran, 'penyunting');
@@ -38,7 +66,7 @@ export function FormKover() {
     toko.ubah('kover', baru.depan || baru.belakang ? baru : undefined);
   };
   return (
-    <Bagian judul="Kover dan logo" keterangan="Kover didesain di luar aplikasi lalu diunggah jadi. Unduh PDF draf tanpa kover untuk melihat zona wajib pada placeholder: katalog dan ISSN di kanan atas, judul di tengah, logo dan nama BPS di bawah; di belakang slogan, alamat penerbit, dan barcode.">
+    <Bagian judul="Kover dan logo" aksi={<UnduhanDesainer />} keterangan="Kover didesain di luar aplikasi lalu diunggah jadi. Berikan panduan kover (spesifikasi dan zona wajib berisi data publikasi ini) serta berkas barcode kepada desainer.">
       <div className="grid-slot">
         <SlotBerkas judul="Kover depan" jalur={kover.depan} penggunaan="kover-depan" nonaktif={nonaktif}
           keterangan="Judul harus sama persis dengan judul publikasi. Garuda hanya untuk buku eksternal pusat yang ditandatangani Kepala BPS. Logo HUT RI wajib untuk rilis Agustus."

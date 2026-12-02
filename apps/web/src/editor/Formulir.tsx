@@ -1,5 +1,5 @@
 // Formulir bagian non-bab: informasi publikasi, tampilan, tim, pengantar, penutup.
-import type { Gaya, Metadata, Pengantar, PeranTim, Penutup } from '@publikasi-bps/model';
+import { galatIsbn, galatIssn, type Gaya, type Metadata, type Pengantar, type PeranTim, type Penutup } from '@publikasi-bps/model';
 import { boleh } from '../api.ts';
 import { Bagian, Centang, Isian, Kosong, Pilihan } from '../komponen.tsx';
 import { useEditor } from './Editor.tsx';
@@ -17,8 +17,9 @@ const cekNomorPublikasi = (tahun: number) => (v: string) => {
   if (Number(m[2]) !== tahun % 100) return `Dua digit tahun (${m[2]}) harus sama dengan tahun terbit ${tahun}`;
   return null;
 };
-const cekIssn = (v: string) => (!v || /^\d{4}-\d{3}[\dX]$/.test(v) ? null : 'ISSN berformat XXXX-XXXX, mis. 0216-6224');
-const cekIsbn = (v: string) => (!v || /^97[89][\d-]{10,14}$/.test(v.replace(/\s/g, '')) ? null : 'ISBN 13 digit diawali 978 atau 979');
+// Termasuk digit pemeriksa, karena nomor yang salah ketik menghasilkan barcode yang salah.
+const cekIssn = (v: string) => (v ? galatIssn(v) : null);
+const cekIsbn = (v: string) => (v ? galatIsbn(v) : null);
 
 // ---------------------------------------------------------------------------
 
@@ -269,6 +270,13 @@ export function FormPenutup() {
       <Bagian judul="Daftar pustaka" keterangan="Wajib untuk buku hasil kegiatan atau kajian statistik. Satu paragraf = satu rujukan, gaya Chicago author–date; judul buku/jurnal miring. Diurutkan menurut nama belakang penulis.">
         <TeksKaya key={`${gen}-pustaka`} mode="paragraf" label="Daftar pustaka" awal={paragrafKeDoc(p.daftarPustaka ?? [])} nonaktif={nonaktif}
           onUbah={(doc) => set({ daftarPustaka: docKeParagraf(doc) })} />
+      </Bagian>
+
+      <Bagian judul="Indeks" keterangan="Indeks subjek: tulis istilah yang diperkirakan dicari pembaca, satu per baris. Nomor halaman diisi otomatis dari setiap kemunculan istilah di isi bab (tidak membedakan huruf besar/kecil), lalu diurutkan menurut abjad.">
+        <Isian label="Istilah indeks (satu per baris)" multibaris nonaktif={nonaktif}
+          nilai={(p.indeks ?? []).join('\n')}
+          onUbah={(v) => set({ indeks: v.trim() ? v.split('\n') : undefined })}
+          petunjuk="Istilah yang tidak ditemukan di isi tidak dicetak." />
       </Bagian>
 
       <Bagian judul="Glosarium" keterangan="Opsional, untuk istilah yang perlu dijelaskan dan belum dicakup penjelasan teknis.">

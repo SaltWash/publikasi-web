@@ -5,7 +5,7 @@ import type { BlokTabel, SelKepala } from '@publikasi-bps/model';
 import { Centang, Dialog, Isian } from '../../komponen.tsx';
 
 type NilaiSel = number | string | null;
-type FormatAngka = 'id' | 'en';
+export type FormatAngka = 'id' | 'en';
 
 interface ModelKepala { kolom: string[]; grup: Array<{ teks: string; mulai: number; rentang: number }> }
 
@@ -80,13 +80,13 @@ export function tafsir(s: string, f: FormatAngka): NilaiSel {
   return t;
 }
 
-function parseTsv(teks: string): string[][] {
+export function parseTsv(teks: string): string[][] {
   const baris = teks.replace(/\r/g, '').split('\n');
   while (baris.length && baris.at(-1) === '') baris.pop();
   return baris.map((b) => b.split('\t'));
 }
 
-function SelAngka({ nilai, format, onUbah, r, c, nonaktif }: { nilai: NilaiSel; format: FormatAngka; onUbah: (v: NilaiSel) => void; r: number; c: number; nonaktif?: boolean }) {
+export function SelAngka({ nilai, format, onUbah, r, c, nonaktif }: { nilai: NilaiSel; format: FormatAngka; onUbah: (v: NilaiSel) => void; r: number; c: number; nonaktif?: boolean }) {
   const [teks, setTeks] = useState(tampil(nilai, format));
   const [fokus, setFokus] = useState(false);
   useEffect(() => { if (!fokus) setTeks(tampil(nilai, format)); }, [nilai, format, fokus]);

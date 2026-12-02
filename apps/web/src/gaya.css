@@ -248,6 +248,10 @@ dialog.dialog::backdrop { background: rgb(20 24 30 / .45); }
 .grid-tabel tr.tebal input { font-weight: 700; }
 .aksi-baris { white-space: nowrap; padding: 0 4px !important; }
 .aksi-baris button { min-height: 26px; min-width: 26px; padding: 0 4px; font-size: 12px; }
+
+.sel-seri { display: flex; align-items: center; gap: 2px; }
+.sel-seri input { font-weight: 600; text-align: right; min-width: 88px; }
+.sel-seri .ikon { min-height: 26px; min-width: 26px; padding: 0 4px; font-size: 12px; }
 .area-tempel { font-family: ui-monospace, monospace; font-size: 13px; }
 
 /* --- Aset ----------------------------------------------------------------- */

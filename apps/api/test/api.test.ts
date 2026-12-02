@@ -286,6 +286,41 @@ describe('ekspor PDF', () => {
     assert.equal(b.isi.subarray(0, 5).toString(), '%PDF-');
   });
 
+  test('barcode SVG: 404 tanpa nomor, tersedia setelah ISSN valid diisi', async () => {
+    assert.equal((await penulis.get(`/api/proyek/${proyekId}/barcode.svg`)).status, 404);
+    const p = (await admin.get(`/api/proyek/${proyekId}`)).isi;
+    const salah = await admin.patch(`/api/proyek/${proyekId}`, { versiDasar: p.versi, ubah: { meta: { ...p.data.meta, issn: '0317-8472' } } });
+    assert.equal(salah.status, 200); // tersimpan sebagai draf…
+    assert.equal((await penulis.get(`/api/proyek/${proyekId}/barcode.svg`)).status, 404); // …tetapi tidak dibuatkan barcode
+    const temuan = (await penulis.get(`/api/proyek/${proyekId}/periksa`)).isi.temuan;
+    assert.ok(temuan.some((t: any) => t.kode === 'format-issn' && /pemeriksa/.test(t.pesan)));
+    const benar = await admin.patch(`/api/proyek/${proyekId}`, { versiDasar: salah.isi.versi, ubah: { meta: { ...p.data.meta, issn: '0317-8471' } } });
+    assert.equal(benar.status, 200);
+    const r = await penulis.get(`/api/proyek/${proyekId}/barcode.svg`);
+    assert.equal(r.status, 200);
+    assert.equal(r.header.get('content-type'), 'image/svg+xml');
+    assert.match(r.isi.toString(), /ISSN 0317-8471/);
+  });
+
+  test('panduan kover PDF', async () => {
+    const r = await penulis.get(`/api/proyek/${proyekId}/panduan-kover.pdf`);
+    assert.equal(r.status, 200, r.isi instanceof Buffer ? '' : JSON.stringify(r.isi));
+    assert.equal(r.isi.subarray(0, 5).toString(), '%PDF-');
+  });
+
+  test('blok grafik disimpan dan dirender; seri tidak sepadan diperingatkan validator', async () => {
+    await penulis.post(`/api/proyek/${proyekId}/bab/${ids.bab}/kunci`);
+    const p = (await penulis.get(`/api/proyek/${proyekId}`)).isi;
+    const bab = p.data.bab.find((b: any) => b.id === ids.bab);
+    const grafik = { tipe: 'grafik', jenis: 'garis', judul: 'Uji Grafik', kategori: ['2023', '2024'], seri: [{ nama: 'A', nilai: [1.5, 2] }, { nama: 'B', nilai: [1] }] };
+    const s = await penulis.put(`/api/proyek/${proyekId}/bab/${ids.bab}`, { versiDasar: p.versi, bab: { ...bab, blok: [...bab.blok, grafik] } });
+    assert.equal(s.status, 200, JSON.stringify(s.isi));
+    const temuan = (await penulis.get(`/api/proyek/${proyekId}/periksa`)).isi.temuan;
+    assert.ok(temuan.some((t: any) => t.kode === 'grafik-seri'));
+    const pdf = await penulis.post(`/api/proyek/${proyekId}/pdf`, { mode: 'draf' });
+    assert.equal(pdf.status, 200);
+  });
+
   test('ekspor ditolak bila versi berbeda dari yang dilihat', async () => {
     assert.equal((await penulis.post(`/api/proyek/${proyekId}/pdf`, { mode: 'draf', versi: 1 })).status, 409);
   });

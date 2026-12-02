@@ -1186,12 +1186,84 @@
           ]
         },
         {
-          "tipe": "gambar",
+          "tipe": "grafik",
+          "jenis": "garis",
           "judul": "Tingkat Pengangguran Terbuka Menurut Jenis Kelamin di Kabupaten Contoh (persen), 2020–2024",
-          "berkas": "aset/gbr-tpt.svg",
+          "kategori": [
+            "2020",
+            "2021",
+            "2022",
+            "2023",
+            "2024"
+          ],
+          "satuan": "persen",
+          "desimal": 2,
+          "labelNilai": true,
           "lebar": "tiga-perempat",
+          "seri": [
+            {
+              "nama": "Laki-laki",
+              "nilai": [
+                6.92,
+                6.41,
+                5.83,
+                5.31,
+                5.12
+              ]
+            },
+            {
+              "nama": "Perempuan",
+              "nilai": [
+                5.24,
+                5.01,
+                4.63,
+                4.42,
+                4.11
+              ]
+            }
+          ],
           "catatan": [
             "1) Data fiktif untuk contoh."
+          ],
+          "sumber": "Badan Pusat Statistik Kabupaten Contoh, Survei Angkatan Kerja Nasional Agustus (data fiktif)"
+        },
+        {
+          "tipe": "grafik",
+          "jenis": "batang-bertumpuk",
+          "judul": "Penduduk Bekerja Menurut Sektor di Kabupaten Contoh (ribu jiwa), 2022–2024",
+          "kategori": [
+            "2022",
+            "2023",
+            "2024"
+          ],
+          "satuan": "ribu jiwa",
+          "desimal": 1,
+          "lebar": "tiga-perempat",
+          "seri": [
+            {
+              "nama": "Pertanian",
+              "nilai": [
+                71.2,
+                69.8,
+                68.1
+              ]
+            },
+            {
+              "nama": "Industri",
+              "nilai": [
+                38.5,
+                40.1,
+                42.6
+              ]
+            },
+            {
+              "nama": "Jasa",
+              "nilai": [
+                88.9,
+                92.2,
+                97.4
+              ]
+            }
           ],
           "sumber": "Badan Pusat Statistik Kabupaten Contoh, Survei Angkatan Kerja Nasional Agustus (data fiktif)"
         }
@@ -1553,16 +1625,79 @@
           "sumber": "Badan Pusat Statistik Kabupaten Contoh, Indeks Pembangunan Manusia (data fiktif)"
         },
         {
-          "tipe": "gambar",
+          "tipe": "grafik",
+          "jenis": "batang",
           "judul": "Indeks Pembangunan Manusia Kabupaten Contoh, 2020–2024",
-          "berkas": "aset/gbr-ipm.svg",
-          "lebar": "setengah",
+          "lebar": "tiga-perempat",
+          "desimal": 2,
+          "labelNilai": true,
+          "kategori": [
+            "2020",
+            "2021",
+            "2022",
+            "2023",
+            "2024"
+          ],
+          "seri": [
+            {
+              "nama": "IPM",
+              "nilai": [
+                68.1,
+                68.6,
+                69.3,
+                70,
+                70.6
+              ]
+            }
+          ],
+          "garisAcuan": {
+            "nilai": 71.4,
+            "label": "Provinsi Contoh 2024"
+          },
           "sumber": "Badan Pusat Statistik Kabupaten Contoh, Indeks Pembangunan Manusia (data fiktif)"
+        },
+        {
+          "tipe": "grafik",
+          "jenis": "batang-horizontal",
+          "judul": "Distribusi PDRB Menurut Lima Lapangan Usaha Terbesar di Kabupaten Contoh (persen), 2024",
+          "satuan": "persen",
+          "desimal": 1,
+          "labelNilai": true,
+          "kategori": [
+            "Pertanian, kehutanan, dan perikanan",
+            "Industri pengolahan",
+            "Perdagangan besar dan eceran",
+            "Konstruksi",
+            "Administrasi pemerintahan"
+          ],
+          "seri": [
+            {
+              "nama": "Distribusi",
+              "nilai": [
+                21.4,
+                18.7,
+                15.2,
+                9.8,
+                6.1
+              ]
+            }
+          ],
+          "sumber": "Badan Pusat Statistik Kabupaten Contoh, Produk Domestik Regional Bruto (data fiktif)"
         }
       ]
     }
   ],
   "penutup": {
+    "indeks": [
+      "Penduduk",
+      "Rasio jenis kelamin",
+      "Angkatan kerja",
+      "Tingkat pengangguran terbuka",
+      "Produk Domestik Regional Bruto",
+      "Indeks Pembangunan Manusia",
+      "Kecamatan",
+      "Lapangan usaha"
+    ],
     "daftarPustaka": [
       [
         {

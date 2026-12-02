@@ -34,6 +34,26 @@ function teksPolos(t: unknown): string {
   return '';
 }
 
+/** Galat ISSN (format XXXX-XXXX dan digit pemeriksa modulo 11), atau null. */
+export function galatIssn(issn: string): string | null {
+  const m = /^(\d{4})-(\d{3})([\dX])$/.exec(issn.trim());
+  if (!m) return `ISSN "${issn}" harus berformat XXXX-XXXX`;
+  const d = (m[1]! + m[2]!).split('').map(Number);
+  const sisa = d.reduce((s, x, i) => s + x * (8 - i), 0) % 11;
+  const harap = (11 - sisa) % 11;
+  const cek = harap === 10 ? 'X' : String(harap);
+  return cek === m[3] ? null : `Digit pemeriksa ISSN "${issn}" tidak cocok (seharusnya ${cek}); periksa kembali nomornya`;
+}
+
+/** Galat ISBN-13 (awalan 978/979 dan digit pemeriksa), atau null. */
+export function galatIsbn(isbn: string): string | null {
+  const d = isbn.replace(/[-\s]/g, '');
+  if (!/^97[89]\d{10}$/.test(d)) return `ISBN "${isbn}" harus 13 digit diawali 978 atau 979`;
+  const n = d.split('').map(Number);
+  const cek = (10 - (n.slice(0, 12).reduce((s, x, i) => s + x * (i % 2 ? 3 : 1), 0) % 10)) % 10;
+  return cek === n[12] ? null : `Digit pemeriksa ISBN "${isbn}" tidak cocok (seharusnya ${cek}); periksa kembali nomornya`;
+}
+
 export function periksa(p: Publikasi): Temuan[] {
   const hasil: Temuan[] = [];
   const tambah = (t: Temuan) => hasil.push(t);
@@ -59,8 +79,14 @@ export function periksa(p: Publikasi): Temuan[] {
     if (!cocok) tambah({ kode: 'format-nomor-publikasi', tingkat: 'wajib', lokasi: 'Metadata › nomorPublikasi', pesan: `Nomor publikasi "${m.nomorPublikasi}" harus berformat UUUUU.YYNNN`, rujukan: 'Pedoman §3.3 hlm. 25–27' });
     else if (Number(cocok[2]) !== m.tahunTerbit % 100) tambah({ kode: 'tahun-nomor-publikasi', tingkat: 'wajib', lokasi: 'Metadata › nomorPublikasi', pesan: `Dua digit tahun pada nomor publikasi (${cocok[2]}) tidak sama dengan tahun terbit ${m.tahunTerbit}`, rujukan: 'Pedoman §3.3 hlm. 25–27' });
   }
-  if (m.issn && !/^\d{4}-\d{3}[\dX]$/.test(m.issn)) tambah({ kode: 'format-issn', tingkat: 'wajib', lokasi: 'Metadata › issn', pesan: `ISSN "${m.issn}" harus berformat XXXX-XXXX` });
-  if (m.isbn && !/^(97[89])-?(\d[- ]?){9}\d$/.test(m.isbn.replace(/\s/g, ''))) tambah({ kode: 'format-isbn', tingkat: 'wajib', lokasi: 'Metadata › isbn', pesan: `ISBN "${m.isbn}" harus 13 digit diawali 978/979` });
+  if (m.issn) {
+    const e = galatIssn(m.issn);
+    if (e) tambah({ kode: 'format-issn', tingkat: 'wajib', lokasi: 'Metadata › issn', pesan: e });
+  }
+  if (m.isbn) {
+    const e = galatIsbn(m.isbn);
+    if (e) tambah({ kode: 'format-isbn', tingkat: 'wajib', lokasi: 'Metadata › isbn', pesan: e });
+  }
   if (m.sifat === 'eksternal' && m.periodisasi === 'rutin' && !m.issn) {
     tambah({ kode: 'issn-rutin', tingkat: 'saran', lokasi: 'Metadata › issn', pesan: 'Buku eksternal rutin didaftarkan ISSN (boleh rilis tanpa ISSN bila belum terbit)', rujukan: 'Pedoman §3.5 hlm. 33–38' });
   }
@@ -92,6 +118,16 @@ export function periksa(p: Publikasi): Temuan[] {
         g++;
         const lok = `${lokasiInduk} › Gambar ${g}`;
         if (/\.\s*$/.test(b.judul)) tambah({ kode: 'judul-titik', tingkat: 'wajib', lokasi: lok, pesan: 'Judul gambar tidak diakhiri titik', rujukan: 'Pedoman §4.4.3' });
+      } else if (b.tipe === 'grafik') {
+        g++;
+        const lok = `${lokasiInduk} › Gambar ${g} (grafik)`;
+        if (!b.judul.trim()) tambah({ kode: 'grafik-judul', tingkat: 'wajib', lokasi: lok, pesan: 'Grafik belum berjudul' });
+        if (/\.\s*$/.test(b.judul)) tambah({ kode: 'judul-titik', tingkat: 'wajib', lokasi: lok, pesan: 'Judul gambar tidak diakhiri titik', rujukan: 'Pedoman §4.4.3' });
+        b.seri.forEach((sr) => {
+          if (sr.nilai.length !== b.kategori.length) tambah({ kode: 'grafik-seri', tingkat: 'wajib', lokasi: `${lok} › ${sr.nama}`, pesan: `Seri berisi ${sr.nilai.length} nilai, kategori ${b.kategori.length}` });
+        });
+        if (!b.sumber?.trim()) tambah({ kode: 'grafik-sumber', tingkat: 'saran', lokasi: lok, pesan: 'Cantumkan sumber bila grafik disusun dari data publikasi lain atau beberapa sumber', rujukan: 'Pedoman §4.4.3 hlm. 98–99' });
+        if (b.seri.length > 4) tambah({ kode: 'grafik-seri-banyak', tingkat: 'saran', lokasi: lok, pesan: 'Batasi jumlah seri agar tetap terbaca, terutama untuk cetak hitam putih', rujukan: 'Pedoman Gbr. 41' });
       } else if (b.tipe === 'paragraf') {
         if (PENANDA.test(teksPolos(b.teks))) tambah({ kode: 'isian-kosong', tingkat: 'wajib', lokasi: lokasiInduk, pesan: `Isian belum dilengkapi: "${teksPolos(b.teks).slice(0, 60)}"` });
       }
@@ -102,7 +138,8 @@ export function periksa(p: Publikasi): Temuan[] {
 
   // --- Penutup -------------------------------------------------------------
   // Pedoman hlm. 43 dan Suplemen hlm. 77 menyebut indeks opsional, §4.5 hlm. 104 menyebut wajib.
-  tambah({ kode: 'indeks', tingkat: 'saran', lokasi: 'Penutup', pesan: 'Indeks subjek belum didukung aplikasi; §4.5 menyebut indeks wajib, sedangkan ringkasan hlm. 43 dan Suplemen hlm. 77 menyebut opsional', rujukan: 'Pedoman §4.5 hlm. 104' });
+  if (!p.penutup?.indeks?.length) tambah({ kode: 'indeks', tingkat: 'saran', lokasi: 'Penutup', pesan: 'Belum ada istilah indeks. §4.5 menyebut indeks wajib, sedangkan ringkasan hlm. 43 dan Suplemen hlm. 77 menyebut opsional', rujukan: 'Pedoman §4.5 hlm. 104' });
+  if (!p.penutup?.daftarPustaka?.length) tambah({ kode: 'pustaka', tingkat: 'saran', lokasi: 'Penutup', pesan: 'Daftar pustaka wajib untuk buku hasil kegiatan atau kajian statistik', rujukan: 'Pedoman §4.5' });
 
   return hasil;
 }

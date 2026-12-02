@@ -10,6 +10,7 @@ import { aksesProyek, judulLengkap } from './proyek.ts';
 import { berkasRender } from './aset.ts';
 import { Galat, type Env, type Konteks } from './konteks.ts';
 import { bacaJson } from './util.ts';
+import { barcodePublikasi, svgBarcode } from '@publikasi-bps/render/barcode';
 
 export function ruteRender(k: Konteks) {
   const r = new Hono<Env>();
@@ -65,6 +66,40 @@ export function ruteRender(k: Konteks) {
       'X-Jumlah-Halaman': hasil.jumlahHalaman ? `${hasil.jumlahHalaman.romawi}+${hasil.jumlahHalaman.arab}` : '',
       'X-Jumlah-Temuan': String(temuan.length),
     });
+  });
+
+  // Berkas barcode ISBN/ISSN untuk ditempel desainer di kover belakang.
+  r.get('/:id/barcode.svg', async (c) => {
+    const id = c.req.param('id');
+    await aksesProyek(k.db, id, c.var.pengguna, 'pembaca');
+    const [p] = await k.db.query<{ data: Publikasi }>('select data from proyek where id = $1', [id]);
+    const b = barcodePublikasi(p!.data.meta);
+    if (!b) throw new Galat(404, 'Belum ada ISSN atau ISBN yang valid untuk dibuatkan barcode');
+    return c.body(svgBarcode(b), 200, {
+      'Content-Type': 'image/svg+xml',
+      'Content-Disposition': `attachment; filename="barcode-${b.jenis.toLowerCase()}-${b.ean}.svg"`,
+      'X-Content-Type-Options': 'nosniff',
+    });
+  });
+
+  // Panduan desain kover: spesifikasi + kover berzona dengan data publikasi ini.
+  r.get('/:id/panduan-kover.pdf', async (c) => {
+    const id = c.req.param('id');
+    await aksesProyek(k.db, id, c.var.pengguna, 'pembaca');
+    const [p] = await k.db.query<{ data: Publikasi }>('select data from proyek where id = $1', [id]);
+    try {
+      const berkas = await berkasRender(k, id, p!.data);
+      // Render buku dulu untuk mengetahui jumlah halaman isi (perkiraan tebal punggung).
+      const buku = await k.perender.render(berkas, { mode: 'final' });
+      const halamanIsi = Math.max(0, (buku.ringkasan?.totalHalaman ?? 4) - 4);
+      const hasil = await k.perender.render(berkas, { mode: 'panduan-kover', halaman: halamanIsi });
+      return c.body(new Uint8Array(hasil.pdf), 200, {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="panduan-kover.pdf"; filename*=UTF-8''${encodeURIComponent(`Panduan kover - ${judulLengkap(p!.data)}.pdf`)}`,
+      });
+    } catch (e: any) {
+      throw new Galat(500, 'Gagal menyusun panduan kover', k.produksi ? undefined : { diagnostik: e.diagnostik ?? e.message });
+    }
   });
 
   return r;

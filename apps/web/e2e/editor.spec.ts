@@ -135,6 +135,38 @@ test('bab: narasi, tabel dari tempelan Excel, dan pembatas', async () => {
   ]);
 });
 
+test('grafik dari data: tempel dari Excel, pilih jenis, tersimpan', async () => {
+  await admin.getByRole('button', { name: 'Sisipkan blok di sini' }).last().click();
+  await admin.getByRole('menuitem', { name: 'Grafik dari data' }).click();
+  const kartu = admin.locator('.kartu-blok').filter({ hasText: 'Grafik' }).last();
+  await kartu.getByLabel(/^Judul grafik/).fill('Tingkat Pengangguran Terbuka di Kabupaten Contoh (persen), 2022–2024');
+  await kartu.getByLabel('Jenis grafik').selectOption('garis');
+  await kartu.getByLabel(/^Satuan/).fill('persen');
+  await kartu.getByRole('button', { name: 'Tempel data dari Excel' }).click();
+  const d = admin.getByRole('dialog', { name: 'Tempel data grafik' });
+  await d.getByLabel('Data grafik').fill('Tahun\tLaki-laki\tPerempuan\n2022\t5,83\t4,63\n2023\t5,31\t4,42\n2024\t5,12\t4,11');
+  await expect(d.getByText('3 kategori, 2 seri terbaca.')).toBeVisible();
+  await d.getByRole('button', { name: 'Ganti data grafik' }).click();
+  await tersimpan(admin);
+  await kartu.screenshot({ path: test.info().outputPath('kartu-grafik.png') });
+  const g = (await dataProyek(admin)).bab.find((b: any) => b.id === babId).blok.find((b: any) => b.tipe === 'grafik');
+  expect(g).toMatchObject({
+    jenis: 'garis', satuan: 'persen', kategori: ['2022', '2023', '2024'],
+    seri: [{ nama: 'Laki-laki', nilai: [5.83, 5.31, 5.12] }, { nama: 'Perempuan', nilai: [4.63, 4.42, 4.11] }],
+  });
+});
+
+test('kover: unduh panduan kover; barcode menunggu ISSN/ISBN', async () => {
+  await admin.goto(`/#/proyek/${proyekId}/kover`);
+  await expect(admin.getByRole('button', { name: 'Unduh barcode (SVG)' })).toBeDisabled();
+  const [unduhan] = await Promise.all([
+    admin.waitForEvent('download'),
+    admin.getByRole('button', { name: 'Unduh panduan kover (PDF)' }).click(),
+  ]);
+  expect(unduhan.suggestedFilename()).toMatch(/^Panduan kover - .*\.pdf$/);
+  expect(fs.readFileSync((await unduhan.path())!).subarray(0, 5).toString()).toBe('%PDF-');
+});
+
 test('admin membuat akun penulis dan menambahkannya sebagai anggota', async () => {
   await admin.goto('/');
   await admin.getByRole('button', { name: 'Kelola pengguna' }).click();

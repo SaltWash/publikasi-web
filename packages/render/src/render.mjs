@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeCompiler } from '@myriaddreamin/typst-ts-node-compiler';
+import { barcodePublikasi } from './barcode.mjs';
 
 export const TEMPLATE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../template');
 
@@ -34,7 +35,8 @@ export function buatKompilator() {
 /**
  * Kompilasi dari daftar berkas proyek [[pathRelatif, isi], ...], mis.
  * [["data.json", Buffer], ["aset/abc.svg", Buffer]].
- * opsi.mode: "final" (default) atau "draf" (tanda air DRAF).
+ * opsi.mode: "final" (default), "draf" (tanda air DRAF), atau "panduan-kover".
+ * opsi.halaman: jumlah halaman buku, untuk perkiraan tebal punggung di panduan kover.
  * Mengembalikan { compiler, dokumen, peringatan }; melempar Error berisi
  * `diagnostik` bila gagal.
  */
@@ -42,11 +44,18 @@ export function kompilasiBerkas(berkas, opsi = {}, compiler = buatKompilator()) 
   compiler.resetShadow();
   for (const [rel, isi] of berkas) {
     if (rel.includes('..') || path.isAbsolute(rel)) throw new Error(`path berkas tidak valid: ${rel}`);
-    compiler.mapShadow(path.join(TEMPLATE, 'proyek', rel), Buffer.from(isi));
+    let konten = Buffer.from(isi);
+    // Data turunan untuk template: pola barcode ISBN/ISSN (tidak disimpan di proyek).
+    if (rel === 'data.json') {
+      const data = JSON.parse(konten.toString('utf8'));
+      data._barcode = barcodePublikasi(data.meta);
+      konten = Buffer.from(JSON.stringify(data));
+    }
+    compiler.mapShadow(path.join(TEMPLATE, 'proyek', rel), konten);
   }
   const hasil = compiler.compile({
     mainFilePath: path.join(TEMPLATE, 'main.typ'),
-    inputs: { mode: opsi.mode ?? 'final' },
+    inputs: { mode: opsi.mode ?? 'final', ...(opsi.halaman ? { halaman: String(opsi.halaman) } : {}) },
   });
   const galat = hasil.takeError?.();
   if (hasil.hasError() || galat) {
