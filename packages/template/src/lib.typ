@@ -107,6 +107,9 @@
   // --- Tipografi -----------------------------------------------------------
   let font-teks = g.at("fontTeks", default: "Noto Serif")
   let font-judul = g.at("fontJudul", default: "Noto Sans")
+  // Tabel padat (teks diperkecil): Liberation Sans lebar 82% (memakai Liberation Sans Narrow bila
+  // terpasang di server; bila tidak, Liberation Sans biasa yang dibawa template).
+  let font-padat = ("Liberation Sans", font-judul)
   let ukuran = g.at("ukuranTeksPt", default: if W < 16cm { 9.5 } else { 10.5 }) * 1pt
   let aksen = if g.at("warnaAksen", default: none) != none { rgb(g.warnaAksen) } else { rgb("#1f5fa8") }
   let gaya-tabel = g.at("gayaTabel", default: "monokrom")
@@ -319,16 +322,68 @@
   // bagian: "utuh" (satu tabel, boleh berlanjut sendiri), "awal" (potongan pertama
   // tabel lanskap, dengan judul bernomor) atau "lanjut" (potongan berikutnya).
   // ukur: versi untuk mengukur tinggi (tanpa penanda dan tanpa label lanjutan).
+  // Kolom teks: sebagian besar isinya teks (bukan angka atau simbol baku) → rata kiri.
+  let simbol-tabel = ("–", "-", "...", "…", "NA", "x", "~0", "e", "r", "*", "**", "***")
+  let kolom-teks(b) = {
+    let n = b.kepala.first().map(c => c.at("rentangKolom", default: 1)).sum()
+    range(n).map(i => {
+      let vs = b.baris.map(r => r.nilai.at(i, default: none)).filter(v => v != none)
+      let teks = vs.filter(v => type(v) == str and v.trim() not in simbol-tabel).len()
+      teks > 0 and teks * 2 >= vs.len()
+    })
+  }
+  // Bobot lebar kolom dari panjang isi (karakter): uraian, kata terpanjang kepala, dan nilai.
+  let panjang-kata(t) = if type(t) != str { 0 } else { t.split(regex("[\\s/]+")).map(w => w.clusters().len()).fold(0, calc.max) }
+  let teks-polos(t) = if type(t) == str { t } else { t.map(x => x.teks).join() }
+  let bobot-kolom(b) = {
+    let n = b.kepala.first().map(c => c.at("rentangKolom", default: 1)).sum()
+    let desimal = b.at("desimal", default: ())
+    let kt = kolom-teks(b)
+    let kepala-kol = range(n).map(_ => 0)
+    // Kata terpanjang kepala daun (sel satu kolom) per kolom.
+    let terisi = range(b.kepala.len()).map(_ => range(n).map(_ => false))
+    for (r, baris) in b.kepala.enumerate() {
+      let x = 0
+      for c in baris {
+        while x < n and terisi.at(r).at(x) { x += 1 }
+        let sk = c.at("rentangKolom", default: 1)
+        for rr in range(r, calc.min(r + c.at("rentangBaris", default: 1), b.kepala.len())) {
+          for xx in range(x, calc.min(x + sk, n)) { terisi.at(rr).at(xx) = true }
+        }
+        if sk == 1 and x < n {
+          let t = if type(c.teks) == str { c.teks } else { "" }
+          kepala-kol.at(x) = calc.max(kepala-kol.at(x), panjang-kata(t), calc.ceil(t.clusters().len() / 3))
+        }
+        x += sk
+      }
+    }
+    let stub = b.baris.map(r => {
+      let t = teks-polos(r.stub)
+      calc.min(t.clusters().len(), 30) + r.at("tingkat", default: 0) * 2
+    }).fold(panjang-kata(b.judulStub), calc.max)
+    let data = range(n).map(i => {
+      let w = b.baris.map(r => {
+        let v = r.nilai.at(i, default: none)
+        if v == none { 0 } else if type(v) == str { if kt.at(i) { calc.min(v.clusters().len(), 26) } else { v.clusters().len() } }
+        else { format-angka(v, desimal: desimal.at(i, default: none)).clusters().len() + 1 }
+      }).fold(0, calc.max)
+      calc.max(w, kepala-kol.at(i), 3)
+    })
+    (calc.max(stub, 4),) + data
+  }
+
   // nomor-kolom: nomor kolom data (default 2..n); dipakai potongan kolom tabel lebar.
   // jaga-utuh: tabel yang muat satu halaman tidak dibelah (default untuk tabel utuh).
-  let tabel(b, bernomor: true, baris: auto, bagian: "utuh", dengan-catatan: true, ukur: false, nomor-kolom: auto, jaga-utuh: auto) = {
+  // skala: ukuran teks tabel relatif terhadap teks isi (diperkecil untuk tabel padat agar tidak dipecah).
+  let tabel(b, bernomor: true, baris: auto, bagian: "utuh", dengan-catatan: true, ukur: false, nomor-kolom: auto, jaga-utuh: auto, skala: 0.86) = {
     let kepala = b.kepala
     let n-data = kepala.first().map(c => c.at("rentangKolom", default: 1)).sum()
     let n-kol = 1 + n-data
     let n-baris-kepala = kepala.len()
     let desimal = b.at("desimal", default: ())
     let lebar = b.at("lebarKolom", default: none)
-    let kolom = if lebar != none { lebar.map(x => x * 1fr) } else { (2.6fr,) + (1fr,) * n-data }
+    let kolom = if lebar != none { lebar.map(x => x * 1fr) } else { bobot-kolom(b).map(x => x * 1fr) }
+    let kol-teks = kolom-teks(b)
     let tegas = gaya-tabel == "tegas"
     let isi-kepala = if gaya-tabel == "warna" { aksen.lighten(85%) } else if tegas { aksen } else { none }
     let teks-kepala(x) = if tegas { text(fill: white, weight: "bold", x) } else { x }
@@ -368,14 +423,21 @@
       for (i, v) in r.nilai.enumerate() {
         let s = format-angka(v, desimal: desimal.at(i, default: none))
         // Rata kanan; bila uraian stub lebih dari satu baris, angka sejajar baris terakhir.
-        sel-isi.push(table.cell(align: right + bottom, fill: latar, inset: (right: 1.1em, rest: 0.42em), if tb { strong(s) } else { s }))
+        let sel = if kol-teks.at(i, default: false) {
+          table.cell(align: left + bottom, fill: latar, if tb { strong(s) } else { s })
+        } else {
+          table.cell(align: right + bottom, fill: latar, inset: (right: if skala < 0.8 { 0.5em } else { 1.1em }, rest: 0.42em), if tb { strong(s) } else { s })
+        }
+        sel-isi.push(sel)
       }
     }
 
     // Label "Lanjutan Tabel" hanya untuk tabel bernomor (tabel tanpa nomor tidak punya rujukan).
     let lanjutan = if ukur or not bernomor { () } else { (table.cell(colspan: n-kol, inset: 0pt, stroke: none, align: left, context {
+      // Label hanya bila halaman ini bukan halaman awal tabel atau awal potongan kolomnya.
       let awal = query(selector(<awal-tabel>).before(here()))
-      if awal.len() > 0 and awal.last().location().page() != here().page() {
+      let pangkal = query(selector(<awal-tabel>).or(<awal-potongan>).before(here()))
+      if awal.len() > 0 and pangkal.last().location().page() != here().page() {
         let loc = awal.last().location()
         let nomor = awalan-nomor(loc) + str(counter(figure.where(kind: table)).at(loc).first())
         pad(bottom: 0.55em, text(font: font-judul, weight: "bold", fill: aksen, size: ukuran * 0.92)[Lanjutan Tabel #nomor])
@@ -384,7 +446,8 @@
     }),) }
 
     let t = {
-      set text(size: ukuran * 0.86)
+      set text(size: ukuran * skala)
+      set text(font: font-padat, stretch: 82%) if skala < 0.8
       set par(justify: false, leading: 0.5em)
       table(
         columns: kolom,
@@ -398,7 +461,7 @@
           ..garis-kelompok,
           table.hline(stroke: garis-tipis),
           ..(1, ..(if nomor-kolom == auto { range(2, n-kol + 1) } else { nomor-kolom })).map(i => table.cell(align: center, fill: if tegas { aksen.lighten(25%) } else { isi-kepala },
-            text(size: ukuran * 0.74, style: "italic", fill: if tegas { white } else { black })[(#i)])),
+            text(size: ukuran * skala * 0.86, style: "italic", fill: if tegas { white } else { black })[(#i)])),
           table.hline(stroke: garis-tipis),
         ),
         ..sel-isi,
@@ -432,18 +495,20 @@
   // Tabel lanskap: halaman diputar; bila lebih dari satu halaman, baris dibagi
   // menurut tinggi terukur. Potongan berikutnya memakai judul "Lanjutan Tabel"
   // dan kepala yang diulang; catatan dan sumber hanya di potongan terakhir.
-  let tabel-lanskap(b, bernomor: true, lanjutan-kolom: false, nomor-kolom: auto, dengan-catatan: true) = {
+  // pembuka: konten (mis. subjudul) yang diletakkan di atas potongan pertama agar tidak tertinggal sendirian.
+  let tabel-lanskap(b, bernomor: true, lanjutan-kolom: false, nomor-kolom: auto, dengan-catatan: true, pembuka: none, skala: 0.86) = {
     pagebreak(weak: true)
     context {
       let lebar = tinggi-teks - 0.5pt // lebar bidang yang diputar = tinggi bidang teks
       let ukur-tinggi(isi) = measure(block(width: lebar, isi)).height
       let cadangan = ukuran * 1.5
-      let h-awal = ukur-tinggi(tabel(b, bernomor: bernomor, baris: (), dengan-catatan: false, ukur: true))
-      let h-lanjut = ukur-tinggi(tabel(b, bernomor: bernomor, baris: (), bagian: "lanjut", dengan-catatan: false, ukur: true)) + ukuran * 1.9
+      let h-awal = ukur-tinggi(tabel(b, skala: skala, bernomor: bernomor, baris: (), dengan-catatan: false, ukur: true))
+      let h-lanjut = ukur-tinggi(tabel(b, skala: skala, bernomor: bernomor, baris: (), bagian: "lanjut", dengan-catatan: false, ukur: true)) + ukuran * 1.9
       let h-catatan = ukur-tinggi(catatan-sumber(b))
-      let h-kosong = ukur-tinggi(tabel(b, bernomor: false, baris: (), dengan-catatan: false, ukur: true))
-      let tinggi-baris = b.baris.map(r => ukur-tinggi(tabel(b, bernomor: false, baris: (r,), dengan-catatan: false, ukur: true)) - h-kosong)
-      let kapasitas(i) = lebar-teks - cadangan - (if i == 0 { h-awal } else { h-lanjut })
+      let h-kosong = ukur-tinggi(tabel(b, skala: skala, bernomor: false, baris: (), dengan-catatan: false, ukur: true))
+      let tinggi-baris = b.baris.map(r => ukur-tinggi(tabel(b, skala: skala, bernomor: false, baris: (r,), dengan-catatan: false, ukur: true)) - h-kosong)
+      let h-pembuka = if pembuka == none { 0pt } else { ukur-tinggi(pembuka) }
+      let kapasitas(i) = lebar-teks - cadangan - (if i == 0 { h-awal + h-pembuka } else { h-lanjut })
 
       let potongan = ()
       let skrg = ()
@@ -475,12 +540,13 @@
       [#metadata((potongan: n, baris: potongan.map(x => x.len())))<tabel-lanskap>]
       for (i, rows) in potongan.enumerate() {
         // Setiap potongan setinggi bidang teks sehingga menempati halamannya sendiri.
-        rotate(-90deg, reflow: true, block(width: lebar, height: lebar-teks,
-          tabel(b, bernomor: bernomor, baris: rows, bagian: if i == 0 and not lanjutan-kolom { "awal" } else { "lanjut" },
-            dengan-catatan: dengan-catatan and i == n - 1, nomor-kolom: nomor-kolom)))
+        rotate(-90deg, reflow: true, block(width: lebar, height: lebar-teks, {
+          if i == 0 and pembuka != none { pembuka }
+          tabel(b, skala: skala, bernomor: bernomor, baris: rows, bagian: if i == 0 and not lanjutan-kolom { "awal" } else { "lanjut" },
+            dengan-catatan: dengan-catatan and i == n - 1, nomor-kolom: nomor-kolom)
+        }))
       }
     }
-    pagebreak(weak: true)
   }
 
   // --- Tabel lebar: dipecah per kelompok kolom -----------------------------
@@ -524,24 +590,31 @@
   }
   // Kelompok kolom menurut lebar alami (angka terlebar dan kata terpanjang di kepala).
   // Batas kelompok diusahakan jatuh di batas kepala kelompok.
-  let kelompok-kolom(b, lebar) = {
+  let kelompok-kolom(b, lebar, skala: 0.86) = {
     let pos = posisi-kepala(b.kepala)
     let n = b.kepala.first().map(c => c.at("rentangKolom", default: 1)).sum()
-    let ft = ukuran * 0.86
-    let lebar-teks-tabel(x) = measure(text(size: ft, x)).width
+    let ft = ukuran * skala
+    let lebar-teks-tabel(x) = measure(text(size: ft, font: if skala < 0.8 { font-padat } else { font-teks }, stretch: if skala < 0.8 { 82% } else { 100% }, x)).width
     let kata-terpanjang(t) = {
       let s = if type(t) == str { t } else { "" }
       s.split(regex("[\\s/]+")).map(w => lebar-teks-tabel(w)).fold(0pt, calc.max)
     }
     let desimal = b.at("desimal", default: ())
+    let kt = kolom-teks(b)
     let w-kol = range(n).map(i => {
-      let w = b.baris.map(r => lebar-teks-tabel(strong(format-angka(r.nilai.at(i, default: none), desimal: desimal.at(i, default: none))))).fold(0pt, calc.max)
+      // Kolom teks boleh membungkus: cukup selebar kata terpanjang (paling sedikit ±9 em bila teksnya panjang).
+      let w = b.baris.map(r => {
+        let v = r.nilai.at(i, default: none)
+        if kt.at(i) and type(v) == str {
+          calc.min(lebar-teks-tabel(v), calc.max(kata-terpanjang(v), ft * (if skala < 0.8 { 7 } else { 9 })))
+        } else { lebar-teks-tabel(strong(format-angka(v, desimal: desimal.at(i, default: none)))) }
+      }).fold(0pt, calc.max)
       for baris in pos { for p in baris { if p.x == i and p.rentang == 1 { w = calc.max(w, kata-terpanjang(p.sel.teks)) } } }
-      w + ukuran * 0.86 * (0.42 + 1.1) + 2pt
+      w + ft * (0.42 + if skala < 0.8 { 0.5 } else { 1.1 }) + 2pt
     })
     let w-stub = calc.min(calc.max(
       b.baris.map(r => kata-terpanjang(if type(r.stub) == str { r.stub } else { r.stub.map(x => x.teks).join() })).fold(kata-terpanjang(b.judulStub), calc.max) + ukuran,
-      2.8cm), lebar * 0.38)
+      1.0cm), lebar * 0.38)
     let tersedia = lebar - w-stub
     if w-kol.sum() <= tersedia { return ((0, n),) }
     // Awal kepala kelompok di baris pertama: tempat potong yang disukai.
@@ -644,7 +717,13 @@
     let lebar-tik = calc.max(..teks-tik.map(t => measure(text(size: fs, t)).width)) + 4pt
     let lebar-kat = if horizontal { calc.min(W * 0.38, calc.max(..kat.map(t => measure(text(size: fs, t)).width)) + 6pt) } else { 0pt }
     let kiri = if horizontal { lebar-kat } else { lebar-tik }
-    let atas = if b.at("satuan", default: none) != none { fs * 2.2 } else { fs }
+    // Ruang di atas plot untuk label nilai yang diputar (batang vertikal yang rapat).
+    let ruang-label = if horizontal or tumpuk or jenis == "garis" or not label-nilai { 0pt } else {
+      let pita0 = (W - kiri - 6pt) / nk
+      let lw = calc.max(..seri.map(s => s.nilai.filter(v => v != none).map(v => measure(text(size: fs, format-angka(v, desimal: d-label))).width)).flatten(), 0pt)
+      if lw + 3pt > pita0 * 0.72 { lw } else { 0pt }
+    }
+    let atas = (if b.at("satuan", default: none) != none { fs * 2.2 } else { fs }) + ruang-label
     let bawah = fs * 2.6
     let tinggi-plot = if horizontal { calc.max(nk * (fs * (if tumpuk { 1.9 } else { 1.2 + 1.1 * ns })), W * 0.25) } else { W * 0.42 }
     let lebar-plot = W - kiri - (if acuan != none { 0pt } else { 4pt }) - 2pt
@@ -745,7 +824,13 @@
               let x0 = kiri + awal-grup + geser
               place(top + left, dx: x0, dy: y(v1), rect(width: lebar-batang * 0.92, height: calc.max(0pt, y(v0) - y(v1)), fill: w, stroke: none))
               if label-nilai and not tumpuk {
-                place(top + left, dx: x0 - 10pt, dy: y(v1) - fs * 1.3, box(width: lebar-batang * 0.92 + 20pt, align(center, teks-nilai(v))))
+                let lw = measure(text(size: fs, teks-nilai(v))).width
+                if lw + 3pt > pita {
+                  // Batang rapat: label diputar tegak di atas batang agar tidak bertumpuk.
+                  place(top + left, dx: x0 + lebar-batang * 0.46 - fs * 0.6, dy: y(v1) - lw - 3pt, rotate(-90deg, reflow: true, teks-nilai(v)))
+                } else {
+                  place(top + left, dx: x0 - 10pt, dy: y(v1) - fs * 1.3, box(width: lebar-batang * 0.92 + 20pt, align(center, teks-nilai(v))))
+                }
               }
             }
           }
@@ -785,11 +870,13 @@
     )))
   }
 
-  let blok(b, bernomor: true) = {
+  let blok(b, bernomor: true, pembuka: none) = {
     let t = b.tipe
     if t == "paragraf" { par(teks(b.teks)) }
     else if t == "subjudul" {
-      if bernomor { heading(level: b.tingkat + 1, b.teks) }
+      if bernomor and b.at("bernomor", default: true) == false {
+        heading(level: 2, numbering: none, outlined: false, b.teks)
+      } else if bernomor { heading(level: b.tingkat + 1, b.teks) }
       else { heading(level: b.tingkat + 1, numbering: none, outlined: false, b.teks) }
     }
     else if t == "daftar" {
@@ -807,9 +894,19 @@
     else if t == "tabel" {
       let lanskap = b.at("lanskap", default: false)
       context {
-        let kel = kelompok-kolom(b, if lanskap { tinggi-teks } else { lebar-teks })
+        let lebar = if lanskap { tinggi-teks } else { lebar-teks }
+        // Tabel padat: perkecil teks (hingga 0,74 × teks isi) sebelum dipecah per kelompok kolom.
+        let skala = 0.86
+        let kel = kelompok-kolom(b, lebar)
+        if kel.len() > 1 {
+          let kel-padat = kelompok-kolom(b, lebar, skala: 0.74)
+          if kel-padat.len() < kel.len() {
+            skala = 0.74
+            kel = kel-padat
+          }
+        }
         if kel.len() == 1 {
-          if lanskap { tabel-lanskap(b, bernomor: bernomor) } else { tabel(b, bernomor: bernomor) }
+          if lanskap { tabel-lanskap(b, bernomor: bernomor, pembuka: pembuka, skala: skala) } else { pembuka; tabel(b, bernomor: bernomor, skala: skala) }
         } else {
           // Tabel terlalu lebar: kelompok kolom berikutnya di halaman baru sebagai
           // "Lanjutan Tabel", kolom uraian diulang, nomor kolom berlanjut.
@@ -819,20 +916,53 @@
             let nomor = range(a + 2, z + 2)
             let akhir = i == kel.len() - 1
             if lanskap {
-              tabel-lanskap(bk, bernomor: bernomor, lanjutan-kolom: i > 0, nomor-kolom: nomor, dengan-catatan: akhir)
+              tabel-lanskap(bk, bernomor: bernomor, lanjutan-kolom: i > 0, nomor-kolom: nomor, dengan-catatan: akhir,
+                pembuka: if i == 0 { pembuka }, skala: skala)
+            } else if i == 0 {
+              pembuka
+              tabel(bk, bernomor: bernomor, bagian: "utuh", dengan-catatan: akhir, nomor-kolom: nomor, jaga-utuh: true, skala: skala)
             } else {
-              if i > 0 { pagebreak(weak: true) }
-              tabel(bk, bernomor: bernomor, bagian: if i == 0 { "utuh" } else { "lanjut" }, dengan-catatan: akhir,
-                nomor-kolom: nomor, jaga-utuh: true)
+              // Potongan kolom berikutnya: berlabel "Lanjutan Tabel" sendiri; boleh di halaman yang sama bila muat.
+              let label = context {
+                let awal = query(selector(<awal-tabel>).before(here()))
+                if bernomor and awal.len() > 0 {
+                  let loc = awal.last().location()
+                  let nomor = awalan-nomor(loc) + str(counter(figure.where(kind: table)).at(loc).first())
+                  block(above: 1.6em, below: 0.55em, sticky: true,
+                    text(font: font-judul, weight: "bold", fill: aksen, size: ukuran * 0.92)[Lanjutan Tabel #nomor])
+                  [#metadata((nomor: nomor, hal: here().page()))<lanjutan-tabel>]
+                }
+                [#metadata("awal-potongan")<awal-potongan>]
+              }
+              let isi = { label; tabel(bk, bernomor: bernomor, bagian: "lanjut", dengan-catatan: akhir, nomor-kolom: nomor, jaga-utuh: false, skala: skala) }
+              context {
+                let h = measure(block(width: lebar-teks, isi)).height
+                if h <= tinggi-teks - ukuran { block(breakable: false, isi) } else { isi }
+              }
             }
           }
         }
       }
     }
-    else if t == "gambar" { gambar(b) }
-    else if t == "grafik" { grafik(b) }
+    else if t == "gambar" { pembuka; gambar(b) }
+    else if t == "grafik" { pembuka; grafik(b) }
     else if t == "pindah-halaman" { pagebreak(weak: true) }
     else { panic("Tipe blok tidak dikenal: " + t) }
+  }
+
+  // Urutan blok: subjudul yang langsung diikuti tabel lanskap ikut ke halaman lanskap
+  // (tabel lanskap selalu mulai di halaman baru sehingga judul akan tertinggal sendirian).
+  let daftar-blok(bs, bernomor: true) = {
+    let tunda = none
+    for (i, b) in bs.enumerate() {
+      let berikut = bs.at(i + 1, default: none)
+      if b.tipe == "subjudul" and berikut != none and berikut.tipe == "tabel" and berikut.at("lanskap", default: false) {
+        tunda = blok(b, bernomor: bernomor)
+        continue
+      }
+      blok(b, bernomor: bernomor, pembuka: tunda)
+      tunda = none
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1099,7 +1229,7 @@
   let isi-tambahan(t) = {
     judul-bagian(t.judul)
     [#metadata((judul: t.judul, posisi: t.posisi))<bagian-tambahan>]
-    for b in t.blok { blok(b, bernomor: false) }
+    daftar-blok(t.blok, bernomor: false)
   }
 
   // ===========================================================================
@@ -1224,7 +1354,7 @@
       let balik = bab.at("balikPembatas", default: ())
       if balik.len() > 0 {
         context {
-          let isi = block(width: lebar-teks, { for b in balik { blok(b, bernomor: false) } })
+          let isi = block(width: lebar-teks, daftar-blok(balik, bernomor: false))
           let h = measure(isi).height
           if h > tinggi-teks {
             let f = tinggi-teks / h * 100%
@@ -1250,7 +1380,7 @@
       v(0.5em)
       line(length: 3cm, stroke: 2pt + aksen)
     })
-    tandai-indeks({ for b in bab.blok { blok(b) } })
+    tandai-indeks(daftar-blok(bab.blok))
     m-akhir
   }
 
@@ -1307,7 +1437,7 @@
       for (i, l) in lampiran.enumerate() {
         if i > 0 { pagebreak(weak: true) }
         [#heading(level: 2, numbering: none, outlined: true)[Lampiran #(i + 1) #h(0.6em) #l.judul]<lampiran>]
-        for b in l.blok { blok(b, bernomor: false) }
+        daftar-blok(l.blok, bernomor: false)
       }
     })
   }

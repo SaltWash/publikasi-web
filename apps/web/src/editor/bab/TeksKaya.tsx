@@ -50,7 +50,8 @@ export function blokKeDoc(blok: Blok[]): JSONContent {
   const isi: JSONContent[] = [];
   for (const b of blok) {
     if (b.tipe === 'paragraf') isi.push({ type: 'paragraph', content: keInline(b.teks) });
-    else if (b.tipe === 'subjudul') isi.push({ type: 'heading', attrs: { level: b.tingkat + 1 }, content: keInline(b.teks) });
+    // Judul tanpa nomor memakai heading tingkat 5 di editor.
+    else if (b.tipe === 'subjudul') isi.push({ type: 'heading', attrs: { level: b.bernomor === false ? 5 : b.tingkat + 1 }, content: keInline(b.teks) });
     else if (b.tipe === 'daftar') {
       isi.push({
         type: b.berurut ? 'orderedList' : 'bulletList',
@@ -69,8 +70,9 @@ export function docKeBlok(doc: JSONContent): Blok[] {
       if (!teksKosong(t)) hasil.push({ tipe: 'paragraf', teks: t });
     } else if (n.type === 'heading') {
       const teks = polos(n.content).trim();
-      const tingkat = Math.min(3, Math.max(1, Number(n.attrs?.level ?? 2) - 1)) as 1 | 2 | 3;
-      if (teks) hasil.push({ tipe: 'subjudul', tingkat, teks });
+      const level = Number(n.attrs?.level ?? 2);
+      if (teks && level === 5) hasil.push({ tipe: 'subjudul', tingkat: 1, teks, bernomor: false });
+      else if (teks) hasil.push({ tipe: 'subjudul', tingkat: Math.min(3, Math.max(1, level - 1)) as 1 | 2 | 3, teks });
     } else if (n.type === 'bulletList' || n.type === 'orderedList') {
       const butir = (n.content ?? [])
         .map((li) => dariInline(li.content?.find((c) => c.type === 'paragraph')?.content))
@@ -97,7 +99,7 @@ function buatEkstensi(mode: 'narasi' | 'paragraf') {
     StarterKit.configure({
       code: false, codeBlock: false, blockquote: false, strike: false, horizontalRule: false,
       link: false, underline: false, hardBreak: false,
-      heading: narasi ? { levels: [2, 3, 4] } : false,
+      heading: narasi ? { levels: [2, 3, 4, 5] } : false,
       bulletList: narasi ? {} : false,
       orderedList: narasi ? {} : false,
       listItem: narasi ? {} : false,
@@ -152,6 +154,7 @@ function BilahFormat({ ed, mode }: { ed: Editor; mode: 'narasi' | 'paragraf' }) 
           {tombol(ed.isActive('heading', { level: 2 }), 'Subjudul tingkat 1 (1.1)', 'Sub 1', () => c().toggleHeading({ level: 2 }).run())}
           {tombol(ed.isActive('heading', { level: 3 }), 'Subjudul tingkat 2 (1.1.1)', 'Sub 2', () => c().toggleHeading({ level: 3 }).run())}
           {tombol(ed.isActive('heading', { level: 4 }), 'Subjudul tingkat 3 (1.1.1.1)', 'Sub 3', () => c().toggleHeading({ level: 4 }).run())}
+          {tombol(ed.isActive('heading', { level: 5 }), 'Judul tanpa nomor (mis. Penjelasan Teknis, Ulasan)', 'Judul', () => c().toggleHeading({ level: 5 }).run())}
           <span className="pemisah" />
           {tombol(ed.isActive('bulletList'), 'Daftar berbutir', '• Daftar', () => c().toggleBulletList().run())}
           {tombol(ed.isActive('orderedList'), 'Daftar bernomor', '1. Daftar', () => c().toggleOrderedList().run())}

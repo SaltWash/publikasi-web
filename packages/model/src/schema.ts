@@ -139,7 +139,13 @@ export const BarisTabel = z.object({
 });
 
 export const BlokParagraf = z.object({ tipe: z.literal('paragraf'), teks: Teks });
-export const BlokSubjudul = z.object({ tipe: z.literal('subjudul'), tingkat: z.union([z.literal(1), z.literal(2), z.literal(3)]), teks: teksPendek });
+export const BlokSubjudul = z.object({
+  tipe: z.literal('subjudul'),
+  tingkat: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  teks: teksPendek,
+  /** false: judul tanpa nomor (mis. Penjelasan Teknis, Ulasan); tidak menggeser nomor subbab dan tabel. */
+  bernomor: z.boolean().optional(),
+});
 export const BlokDaftar = z.object({ tipe: z.literal('daftar'), berurut: z.boolean().optional(), butir: z.array(Teks).max(500) });
 export const BlokSorotan = z.object({ tipe: z.literal('sorotan'), judul: teksPendek.optional(), teks: z.array(Teks).max(50) });
 export const BlokPindahHalaman = z.object({ tipe: z.literal('pindah-halaman') });

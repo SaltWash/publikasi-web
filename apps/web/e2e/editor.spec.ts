@@ -180,6 +180,22 @@ test('isi balik pembatas dapat disunting dan tersimpan', async () => {
   expect(bab.balikPembatas).toEqual([{ tipe: 'paragraf', teks: 'Ringkasan bab di balik pembatas.' }]);
 });
 
+test('judul tanpa nomor (mis. Ulasan) disimpan sebagai subjudul bernomor: false', async () => {
+  await admin.goto(`/#/proyek/${proyekId}/bab/${babId}`);
+  const wadah = admin.locator('.teks-kaya').filter({ hasText: 'Bab ini menjelaskan latar belakang' });
+  const narasi = wadah.getByRole('textbox', { name: 'Narasi' });
+  await expect(narasi).toHaveAttribute('contenteditable', 'true');
+  await narasi.click();
+  await admin.keyboard.press('Control+Home');
+  await admin.keyboard.press('Enter');
+  await admin.keyboard.press('ArrowUp');
+  await wadah.getByRole('button', { name: /Judul tanpa nomor/ }).click();
+  await admin.keyboard.type('Ulasan');
+  await tersimpan(admin);
+  const bab = (await dataProyek(admin)).bab.find((b: any) => b.id === babId);
+  expect(bab.blok[0]).toEqual({ tipe: 'subjudul', tingkat: 1, teks: 'Ulasan', bernomor: false });
+});
+
 test('kover: unduh panduan kover; barcode menunggu ISSN/ISBN', async () => {
   await admin.goto(`/#/proyek/${proyekId}/kover`);
   await expect(admin.getByRole('button', { name: 'Unduh barcode (SVG)' })).toBeDisabled();

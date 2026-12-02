@@ -334,6 +334,29 @@ describe('tabel lebar dan ornamen', () => {
   });
 });
 
+describe('uji dari Kabupaten Ketapang Dalam Angka', () => {
+  test('judul tanpa nomor (Penjelasan Teknis, Ulasan) tidak menggeser nomor subbab dan tabel', () => {
+    const h = render((d) => {
+      d.gaya.penomoranTabelGambar = 'per-subbab';
+      d.bab[0].blok.unshift({ tipe: 'subjudul', tingkat: 1, teks: 'Penjelasan Teknis', bernomor: false }, { tipe: 'paragraf', teks: 'Definisi.' },
+        { tipe: 'subjudul', tingkat: 1, teks: 'Ulasan', bernomor: false }, { tipe: 'paragraf', teks: 'Ulasan singkat.' });
+      return d;
+    });
+    ujiInvarian(h);
+    assert.deepEqual(h.nomorTabel.map((x) => x.nomor), ['1.2.1', '1.2.2', '2.1.1', '3.1.1', '3.2.1']);
+  });
+  test('tabel padat (angka belasan digit dan kolom teks) diperkecil, tidak dipecah per kolom', () => {
+    const t = {
+      tipe: 'tabel', judulStub: 'No.', sumber: 'KPPN (data fiktif)', judul: 'Alokasi Dana APBN Menurut Instansi di Kabupaten Contoh (Rp), 2025',
+      kepala: [[{ teks: 'Instansi' }, { teks: 'Pagu DIPA' }, { teks: 'Realisasi' }, { teks: 'Blokir' }]],
+      baris: Array.from({ length: 12 }, (_, i) => ({ stub: `${i + 1}.`, nilai: [`KANTOR KEMENTERIAN AGAMA KABUPATEN CONTOH ${i + 1}`, 2395862924000 + i, 2286747942332 + i, 13406559000 + i] })),
+    };
+    const h = render((d) => { d.gaya.kertas = 'A5'; d.bab[1].blok.push(t); return d; });
+    ujiInvarian(h);
+    assert.deepEqual(h.tabelKolom.filter((x) => x.judul === t.judul), []);
+  });
+});
+
 describe('format angka Indonesia', () => {
   const kasus = [
     [1234567, 0, '1.234.567'], [1234.5, 2, '1.234,50'], [-12.345, 2, '-12,35'],

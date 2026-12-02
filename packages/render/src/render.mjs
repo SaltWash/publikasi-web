@@ -21,6 +21,8 @@ function* berkasDalam(dir) {
 // bila tidak, template memakai Liberation Sans (metrik identik dengan Arial).
 const FONT_SISTEM = [
   '/usr/share/fonts/truetype/msttcorefonts',
+  // Liberation Sans Narrow (paket fonts-liberation) untuk tabel padat; opsional.
+  '/usr/share/fonts/truetype/liberation',
   ...(process.env.FONT_PATHS ? process.env.FONT_PATHS.split(path.delimiter) : []),
 ].filter((p) => fs.existsSync(p));
 
