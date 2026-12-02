@@ -51,7 +51,7 @@ export function ruteRender(k: Konteks) {
       throw new Galat(500, 'Gagal menyusun PDF', k.produksi ? undefined : { diagnostik: e.diagnostik ?? e.message });
     }
     if (o.mode === 'final') {
-      const tl = periksaTataLetak(hasil.jumlahHalaman, hasil.balikDiperkecil);
+      const tl = periksaTataLetak(hasil.jumlahHalaman, hasil.balikDiperkecil, hasil.tabelKolom);
       temuan = [...temuan, ...tl];
       if (!o.konfirmasi && tl.some((t) => t.tingkat === 'wajib')) {
         throw new Galat(409, 'Ada temuan wajib pada tata letak. Perbaiki, atau konfirmasi untuk tetap mengekspor.', { temuan });

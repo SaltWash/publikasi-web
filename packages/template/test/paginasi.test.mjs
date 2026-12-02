@@ -39,6 +39,7 @@ function render(ubah = (d) => d, opsi = {}) {
     barcode: ambil('<barcode-tercetak>'),
     nomorTabel: ambil('<nomor-tabel>'),
     tambahan: ambil('<bagian-tambahan>'),
+    tabelKolom: ambil('<tabel-kolom>'),
   };
 }
 
@@ -280,6 +281,56 @@ describe('tata letak gaya Dalam Angka', () => {
       d.sambutan = { ...d.kataPengantar, nama: 'Pemberi Sambutan (contoh)', foto: 'aset/gbr-penduduk.svg' };
       return d;
     }));
+  });
+});
+
+/** Tabel lebar: n kelompok kepala × 3 tahun, angka jutaan. */
+function tabelLebar(nGrup, lanskap = false) {
+  const grup = ['Pertanian', 'Industri Pengolahan', 'Perdagangan', 'Konstruksi', 'Jasa Lainnya', 'Pertambangan', 'Listrik dan Gas', 'Transportasi'].slice(0, nGrup);
+  const tahun = ['2022', '2023', '2024'];
+  const n = nGrup * 3;
+  return {
+    tipe: 'tabel', lanskap, judulStub: 'Kecamatan', sumber: 'BPS (data fiktif)',
+    judul: 'Nilai Produksi Menurut Kecamatan dan Lapangan Usaha di Kabupaten Contoh (ribu rupiah), 2022–2024',
+    kepala: [grup.map((g) => ({ teks: g, rentangKolom: 3 })), grup.flatMap(() => tahun.map((t) => ({ teks: t })))],
+    baris: [...Array.from({ length: 12 }, (_, i) => ({ stub: `Kecamatan Nomor ${i + 1}`, nilai: Array.from({ length: n }, (_, j) => 1234567 + i * 1111 + j * 77) })),
+      { stub: 'Kabupaten Contoh', tebal: true, nilai: Array.from({ length: n }, () => 98765432) }],
+  };
+}
+
+describe('tabel lebar dan ornamen', () => {
+  test('tabel potret yang terlalu lebar dipecah per kelompok kolom di batas kepala kelompok', () => {
+    const h = render((d) => { d.bab[1].blok.push(tabelLebar(5)); return d; });
+    ujiInvarian(h);
+    assert.equal(h.tabelKolom.length, 1);
+    const k = h.tabelKolom[0].kelompok;
+    assert.ok(k.length >= 2, JSON.stringify(k));
+    assert.equal(k.reduce((a, b) => a + b, 0), 15, 'tidak ada kolom hilang atau ganda');
+    assert.ok(k.every((x) => x % 3 === 0), `potongan jatuh di batas kelompok: ${k}`);
+    // Bagian kolom berikutnya berjudul "Lanjutan Tabel" dengan nomor tabel yang sama.
+    const lanjut = h.lanjutan.filter((l) => l.nomor === '2.2');
+    assert.ok(lanjut.length >= k.length - 1, JSON.stringify(h.lanjutan));
+    // Tabel bernomor tetap satu di daftar.
+    assert.equal(h.nomorTabel.filter((x) => x.nomor === '2.2').length, 1);
+  });
+  test('tabel yang muat tidak dipecah; tabel lanskap lebar dipecah juga', () => {
+    assert.deepEqual(render().tabelKolom, []);
+    const h = render((d) => { d.bab[1].blok.push(tabelLebar(8, true)); return d; });
+    ujiInvarian(h);
+    const k = h.tabelKolom[0].kelompok;
+    assert.ok(k.length >= 2 && k.reduce((a, b) => a + b, 0) === 24, JSON.stringify(k));
+    // Satu potongan lanskap per kelompok kolom (tabel lanskap contoh menyumbang satu).
+    assert.equal(h.lanskap.length, 1 + k.length);
+  });
+  test('ornamen sudut: invarian paginasi tetap, PDF/UA-1 tetap terpenuhi', () => {
+    const h = render((d) => { d.gaya.ornamen = 'sudut'; return d; });
+    ujiInvarian(h);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pub-bps-'));
+    fs.cpSync(path.join(CONTOH, 'aset'), path.join(dir, 'aset'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify({ ...dataContoh, gaya: { ...dataContoh.gaya, ornamen: 'sudut' } }));
+    const { dokumen } = kompilasi(dir, compiler);
+    fs.rmSync(dir, { recursive: true });
+    assert.match(Buffer.from(compiler.pdf(dokumen, { pdfStandard: 'ua-1' })).toString('latin1'), /pdfuaid:part/);
   });
 });
 

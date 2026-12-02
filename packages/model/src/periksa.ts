@@ -229,8 +229,17 @@ export function periksa(p: Publikasi, opsi: { kantor?: ProfilKantor } = {}): Tem
 }
 
 /** Temuan yang hanya bisa diketahui dari hasil tata letak. */
-export function periksaTataLetak(jumlah: { romawi: number; arab: number } | null, balikDiperkecil: Array<{ bab: string }> = []): Temuan[] {
+export function periksaTataLetak(
+  jumlah: { romawi: number; arab: number } | null,
+  balikDiperkecil: Array<{ bab: string }> = [],
+  tabelKolom: Array<{ judul: string; kelompok: number[] }> = [],
+): Temuan[] {
   const t: Temuan[] = [];
+  for (const x of tabelKolom) {
+    t.push({ kode: 'tabel-kolom-berlanjut', tingkat: 'saran', lokasi: `Tabel "${x.judul.slice(0, 60)}"`,
+      pesan: `Tabel terlalu lebar sehingga dipecah menjadi ${x.kelompok.length} bagian kolom (${x.kelompok.join(' + ')} kolom data). Pertimbangkan halaman lanskap atau memecah tabel menurut topik`,
+      rujukan: 'Pedoman §4.4.1' });
+  }
   for (const b of balikDiperkecil) t.push({ kode: 'balik-pembatas', tingkat: 'saran', lokasi: `Bab ${b.bab}`, pesan: 'Isi balik pembatas lebih dari satu halaman sehingga diperkecil; ringkas isinya agar terbaca' });
   if (!jumlah) return t;
   if (jumlah.romawi > jumlah.arab) t.push({ kode: 'romawi-arab', tingkat: 'wajib', lokasi: 'Paginasi', pesan: `Jumlah halaman romawi (${jumlah.romawi}) melebihi halaman Arab (${jumlah.arab})`, rujukan: 'Pedoman §4.3 hlm. 49' });

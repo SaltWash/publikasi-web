@@ -85,11 +85,13 @@ untuk gambar, pembatas bab, dan kover jadi.
   - tabel yang muat dalam satu halaman tidak dibelah, tetapi dipindah utuh ke halaman berikutnya
   - kepala tabel diulang dengan judul `Lanjutan Tabel x.y` bila berlanjut ke halaman berikutnya
   - opsi halaman lanskap untuk tabel lebar
+  - tabel yang tetap terlalu lebar dipecah per kelompok kolom: bagian berikutnya mulai di halaman baru berjudul `Lanjutan Tabel`, kolom uraian diulang, nomor kolom berlanjut, dan potongan diusahakan jatuh di batas kepala kelompok; catatan dan sumber di bagian terakhir
 - Bagian tambahan di luar susunan baku, masing-masing mulai di halaman ganjil dan masuk daftar isi; tabel dan gambarnya tidak bernomor:
   - setelah tim penyusun, mis. Kontributor Data
   - setelah penjelasan umum, mis. Daftar Singkatan
   - sebelum bab 1 dengan halaman Arab, mis. Statistik Kunci
 - Kata pengantar dan sambutan dapat memuat foto penanda tangan (3 × 4 cm) dan pindaian tanda tangan. Unggah tanda tangan hanya dengan izin pejabat yang bersangkutan.
+- Ornamen halaman (opsional): lengkung konsentris berwarna aksen di sudut atas luar dan nomor halaman berlatar, hanya pada halaman bernomor.
 - Gambar: catatan dan sumber ditaruh sebelum judul (judul di bawah).
 - Grafik dari data (batang, batang horizontal, batang bertumpuk, garis, opsional garis acuan) digambar sebagai vektor dengan font dan format angka publikasi. Seri dibedakan dengan warna sekaligus gaya garis dan penanda agar tetap terbaca dalam cetak hitam putih.
 - Indeks subjek: penulis cukup mendaftar istilah. Halaman kemunculan diisi otomatis, diurutkan menurut abjad, dan ditempatkan setelah daftar pustaka.
@@ -145,5 +147,6 @@ Temuan **saran** menyangkut penyajian. Contohnya:
 - teks alternatif gambar yang kosong
 - simbol baku yang dipakai tanpa Penjelasan Umum
 - judul bab yang terlalu panjang untuk running title
+- tabel yang dipecah per kelompok kolom karena terlalu lebar (diperiksa saat ekspor final)
 - rentang tahun yang ditulis dengan spasi atau tanda hubung, mis. "2024 – 2029" atau "2021-2025" (seharusnya "2024–2029")
 - pola tulisan yang "berbunyi mesin", seperti kontras "bukan hanya …, tetapi …", frasa klise, dan penegasan subjektif. Pola ini diadaptasi dari Humanizer / Wikipedia "Signs of AI writing".

@@ -45,6 +45,8 @@ export const Gaya = z.object({
   warnaAksen: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   /** §4.3: footer, margin luar, atau header (kurang lazim). */
   posisiFolio: z.enum(['footer', 'margin-luar', 'header']).optional(),
+  /** polos: tanpa hiasan; sudut: lengkung di sudut atas luar dan nomor halaman berlatar warna aksen. */
+  ornamen: z.enum(['polos', 'sudut']).optional(),
   nomorBab: z.enum(['arab', 'romawi']).optional(),
   /** per-bab: Tabel 2.3; per-subbab: Tabel 2.1.3 (bab.subbab.urut, seperti Dalam Angka); per-buku: Tabel 7. */
   penomoranTabelGambar: z.enum(['per-bab', 'per-subbab', 'per-buku']).optional(),

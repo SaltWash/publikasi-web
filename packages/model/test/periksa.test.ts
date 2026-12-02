@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  galatIsbn, galatIssn, istilahAsingTegak, KANTOR_KETAPANG, metadataSeri, kalimat, kalimatPanjang, periksa, polaGaya, publikasiBaru, rentangTahunSalah, salahKapital,
+  galatIsbn, galatIssn, istilahAsingTegak, KANTOR_KETAPANG, metadataSeri, kalimat, kalimatPanjang, periksa, periksaTataLetak, polaGaya, publikasiBaru, rentangTahunSalah, salahKapital,
   type Publikasi,
 } from '../src/index.ts';
 
@@ -154,5 +154,15 @@ describe('rentang tahun', () => {
     assert.ok(lok.some((l) => l.endsWith('Tabel 1')));
     assert.ok(lok.some((l) => l.endsWith('kepala')));
     assert.ok(lok.includes('Statistik Kunci'));
+  });
+});
+
+describe('tata letak', () => {
+  test('tabel yang dipecah per kolom → saran', () => {
+    const t = periksaTataLetak(null, [], [{ judul: 'Nilai Produksi', kelompok: [6, 6, 3] }]);
+    assert.equal(t.length, 1);
+    assert.equal(t[0]!.kode, 'tabel-kolom-berlanjut');
+    assert.equal(t[0]!.tingkat, 'saran');
+    assert.match(t[0]!.pesan, /3 bagian kolom \(6 \+ 6 \+ 3/);
   });
 });

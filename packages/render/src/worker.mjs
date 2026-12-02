@@ -25,7 +25,8 @@ parentPort.on('message', ({ id, berkas, mode, halaman }) => {
     const ringkasan = tanya(compiler, dokumen, '<ringkasan>')[0]?.value ?? null;
     const jumlahHalaman = tanya(compiler, dokumen, '<jumlah-halaman>')[0]?.value ?? null;
     const balikDiperkecil = tanya(compiler, dokumen, '<balik-pembatas-diperkecil>').map((m) => m.value);
-    parentPort.postMessage({ id, ok: true, pdf: isi, ringkasan, jumlahHalaman, peringatan, standar, balikDiperkecil });
+    const tabelKolom = tanya(compiler, dokumen, '<tabel-kolom>').map((m) => m.value);
+    parentPort.postMessage({ id, ok: true, pdf: isi, ringkasan, jumlahHalaman, peringatan, standar, balikDiperkecil, tabelKolom });
   } catch (e) {
     parentPort.postMessage({ id, ok: false, pesan: e.message, diagnostik: e.diagnostik ?? [] });
   }

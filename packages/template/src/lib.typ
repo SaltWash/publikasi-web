@@ -114,6 +114,8 @@
   let fmt-bab = n => if g.at("nomorBab", default: "arab") == "romawi" { numbering("I", n) } else { str(n) }
   let label-bab = g.at("labelBab", default: true)
   let posisi-folio = g.at("posisiFolio", default: "footer")
+  // Ornamen halaman: "polos" (bawaan) atau "sudut" (lengkung di sudut atas luar dan folio berlatar).
+  let ornamen = g.at("ornamen", default: "polos")
 
   let judul-buku = judul-lengkap(meta)
   let edisi = teks-edisi(meta)
@@ -126,20 +128,39 @@
   }
 
   // --- Folio dan running title -------------------------------------------
-  let marginal() = context {
-    let p = here().page()
-    if ada-di-hal(<tanpa-marginal>, p) { return }
+  // Halaman yang mencetak folio (dan ornamen). Dipanggil dalam context.
+  let bermarginal(p) = {
+    if ada-di-hal(<tanpa-marginal>, p) { return false }
     // Sebelum folio pertama (judul utama, katalog, tim): nomor tidak dicetak.
     let q-folio = query(<awal-folio>)
-    if q-folio.len() == 0 or p < q-folio.first().location().page() { return }
+    if q-folio.len() == 0 or p < q-folio.first().location().page() { return false }
     // Setelah halaman berisi terakhir: tanpa nomor.
     let q-akhir = query(<akhir-isi>)
-    if q-akhir.len() > 0 and p > q-akhir.first().location().page() { return }
+    if q-akhir.len() > 0 and p > q-akhir.first().location().page() { return false }
     // Halaman pengisi: penanda terakhir sebelum halaman ini adalah <akhir>.
     let tanda = query(selector(<mulai>).or(<akhir>))
     let sebelum = tanda.filter(m => m.location().page() < p)
     let mulai-di-sini = tanda.any(m => m.location().page() == p and m.value == "mulai")
-    if not mulai-di-sini and sebelum.len() > 0 and sebelum.last().value == "akhir" { return }
+    not (not mulai-di-sini and sebelum.len() > 0 and sebelum.last().value == "akhir")
+  }
+
+  // Lengkung konsentris di sudut atas luar, di dalam margin (tidak menyentuh bidang teks).
+  let ornamen-sudut() = context {
+    let p = here().page()
+    if ornamen != "sudut" or not bermarginal(p) { return }
+    let kanan = calc.odd(p)
+    let r-maks = calc.min(M.top, M.outside) * 0.92
+    let cx = if kanan { W } else { 0pt }
+    for (k, (f, tebal)) in ((0.25, 2.2pt), (0.4, 1.2pt), (0.55, 2.8pt), (0.72, 1pt), (0.88, 2pt)).enumerate() {
+      let r = r-maks * f
+      let warna = if calc.even(k) { aksen } else { aksen.lighten(55%) }
+      place(top + left, dx: cx - r, dy: -r, circle(radius: r, stroke: tebal + warna, fill: none))
+    }
+  }
+
+  let marginal() = context {
+    let p = here().page()
+    if not bermarginal(p) { return }
 
     let di-isi = p >= hal-awal-isi()
     let folio = folio-untuk(p)
@@ -155,7 +176,9 @@
     }
 
     set text(font: font-judul, size: ukuran * 0.82)
-    let f = text(weight: "bold", fill: aksen, folio)
+    let f = if ornamen == "sudut" {
+      box(fill: aksen, radius: 0.9em, inset: (x: 0.8em, y: 0.35em), text(weight: "bold", fill: white, folio))
+    } else { text(weight: "bold", fill: aksen, folio) }
     let r = if rt != none { text(fill: luma(35%), rt) }
     let isi = if posisi-folio == "margin-luar" {
       // Di margin luar, tengah tinggi halaman: running title tegak (dibaca dari bawah) di atas folio.
@@ -189,6 +212,7 @@
     width: W, height: H,
     margin: (inside: M.inside, outside: M.outside, top: M.top, bottom: M.bottom),
     binding: left,
+    background: ornamen-sudut(),
     header: if posisi-folio == "header" { marginal() },
     footer: if posisi-folio == "footer" { marginal() },
     foreground: {
@@ -295,7 +319,9 @@
   // bagian: "utuh" (satu tabel, boleh berlanjut sendiri), "awal" (potongan pertama
   // tabel lanskap, dengan judul bernomor) atau "lanjut" (potongan berikutnya).
   // ukur: versi untuk mengukur tinggi (tanpa penanda dan tanpa label lanjutan).
-  let tabel(b, bernomor: true, baris: auto, bagian: "utuh", dengan-catatan: true, ukur: false) = {
+  // nomor-kolom: nomor kolom data (default 2..n); dipakai potongan kolom tabel lebar.
+  // jaga-utuh: tabel yang muat satu halaman tidak dibelah (default untuk tabel utuh).
+  let tabel(b, bernomor: true, baris: auto, bagian: "utuh", dengan-catatan: true, ukur: false, nomor-kolom: auto, jaga-utuh: auto) = {
     let kepala = b.kepala
     let n-data = kepala.first().map(c => c.at("rentangKolom", default: 1)).sum()
     let n-kol = 1 + n-data
@@ -346,7 +372,8 @@
       }
     }
 
-    let lanjutan = if ukur { () } else { (table.cell(colspan: n-kol, inset: 0pt, stroke: none, align: left, context {
+    // Label "Lanjutan Tabel" hanya untuk tabel bernomor (tabel tanpa nomor tidak punya rujukan).
+    let lanjutan = if ukur or not bernomor { () } else { (table.cell(colspan: n-kol, inset: 0pt, stroke: none, align: left, context {
       let awal = query(selector(<awal-tabel>).before(here()))
       if awal.len() > 0 and awal.last().location().page() != here().page() {
         let loc = awal.last().location()
@@ -370,7 +397,7 @@
           ..sel-kepala,
           ..garis-kelompok,
           table.hline(stroke: garis-tipis),
-          ..range(1, n-kol + 1).map(i => table.cell(align: center, fill: if tegas { aksen.lighten(25%) } else { isi-kepala },
+          ..(1, ..(if nomor-kolom == auto { range(2, n-kol + 1) } else { nomor-kolom })).map(i => table.cell(align: center, fill: if tegas { aksen.lighten(25%) } else { isi-kepala },
             text(size: ukuran * 0.74, style: "italic", fill: if tegas { white } else { black })[(#i)])),
           table.hline(stroke: garis-tipis),
         ),
@@ -394,7 +421,7 @@
       block(width: 100%, badan)
     }
     // Tabel yang muat dalam satu halaman tidak dibelah: pindah utuh ke halaman berikutnya.
-    if bagian == "utuh" and not ukur {
+    if (if jaga-utuh == auto { bagian == "utuh" } else { jaga-utuh }) and not ukur {
       context {
         let h = measure(block(width: lebar-teks, hasil)).height
         if h <= tinggi-teks - ukuran { block(breakable: false, hasil) } else { hasil }
@@ -405,7 +432,7 @@
   // Tabel lanskap: halaman diputar; bila lebih dari satu halaman, baris dibagi
   // menurut tinggi terukur. Potongan berikutnya memakai judul "Lanjutan Tabel"
   // dan kepala yang diulang; catatan dan sumber hanya di potongan terakhir.
-  let tabel-lanskap(b, bernomor: true) = {
+  let tabel-lanskap(b, bernomor: true, lanjutan-kolom: false, nomor-kolom: auto, dengan-catatan: true) = {
     pagebreak(weak: true)
     context {
       let lebar = tinggi-teks - 0.5pt // lebar bidang yang diputar = tinggi bidang teks
@@ -449,10 +476,97 @@
       for (i, rows) in potongan.enumerate() {
         // Setiap potongan setinggi bidang teks sehingga menempati halamannya sendiri.
         rotate(-90deg, reflow: true, block(width: lebar, height: lebar-teks,
-          tabel(b, bernomor: bernomor, baris: rows, bagian: if i == 0 { "awal" } else { "lanjut" }, dengan-catatan: i == n - 1)))
+          tabel(b, bernomor: bernomor, baris: rows, bagian: if i == 0 and not lanjutan-kolom { "awal" } else { "lanjut" },
+            dengan-catatan: dengan-catatan and i == n - 1, nomor-kolom: nomor-kolom)))
       }
     }
     pagebreak(weak: true)
+  }
+
+  // --- Tabel lebar: dipecah per kelompok kolom -----------------------------
+  // Posisi setiap sel kepala pada kolom data (memperhitungkan rentang baris dari atas).
+  let posisi-kepala(kepala) = {
+    let n = kepala.first().map(c => c.at("rentangKolom", default: 1)).sum()
+    let terisi = range(kepala.len()).map(_ => range(n).map(_ => false))
+    let hasil = ()
+    for (r, baris) in kepala.enumerate() {
+      let x = 0
+      let sel = ()
+      for c in baris {
+        while x < n and terisi.at(r).at(x) { x += 1 }
+        let sk = c.at("rentangKolom", default: 1)
+        let sb = c.at("rentangBaris", default: 1)
+        for rr in range(r, calc.min(r + sb, kepala.len())) {
+          for xx in range(x, calc.min(x + sk, n)) { terisi.at(rr).at(xx) = true }
+        }
+        sel.push((x: x, rentang: sk, sel: c))
+        x += sk
+      }
+      hasil.push(sel)
+    }
+    hasil
+  }
+  // Salinan tabel yang hanya memuat kolom data [a, z).
+  let potong-kolom(b, a, z) = {
+    let kepala = posisi-kepala(b.kepala).map(baris => baris.filter(p => p.x < z and p.x + p.rentang > a).map(p => {
+      let c = p.sel
+      c.insert("rentangKolom", calc.min(p.x + p.rentang, z) - calc.max(p.x, a))
+      c
+    }))
+    let d = b.at("desimal", default: ())
+    let hasil = b
+    hasil.insert("kepala", kepala)
+    hasil.insert("baris", b.baris.map(r => { let r2 = r; r2.insert("nilai", r.nilai.slice(a, z)); r2 }))
+    hasil.insert("desimal", range(a, z).map(i => d.at(i, default: none)))
+    let lk = b.at("lebarKolom", default: none)
+    if lk != none { hasil.insert("lebarKolom", (lk.first(),) + lk.slice(a + 1, z + 1)) }
+    hasil
+  }
+  // Kelompok kolom menurut lebar alami (angka terlebar dan kata terpanjang di kepala).
+  // Batas kelompok diusahakan jatuh di batas kepala kelompok.
+  let kelompok-kolom(b, lebar) = {
+    let pos = posisi-kepala(b.kepala)
+    let n = b.kepala.first().map(c => c.at("rentangKolom", default: 1)).sum()
+    let ft = ukuran * 0.86
+    let lebar-teks-tabel(x) = measure(text(size: ft, x)).width
+    let kata-terpanjang(t) = {
+      let s = if type(t) == str { t } else { "" }
+      s.split(regex("[\\s/]+")).map(w => lebar-teks-tabel(w)).fold(0pt, calc.max)
+    }
+    let desimal = b.at("desimal", default: ())
+    let w-kol = range(n).map(i => {
+      let w = b.baris.map(r => lebar-teks-tabel(strong(format-angka(r.nilai.at(i, default: none), desimal: desimal.at(i, default: none))))).fold(0pt, calc.max)
+      for baris in pos { for p in baris { if p.x == i and p.rentang == 1 { w = calc.max(w, kata-terpanjang(p.sel.teks)) } } }
+      w + ukuran * 0.86 * (0.42 + 1.1) + 2pt
+    })
+    let w-stub = calc.min(calc.max(
+      b.baris.map(r => kata-terpanjang(if type(r.stub) == str { r.stub } else { r.stub.map(x => x.teks).join() })).fold(kata-terpanjang(b.judulStub), calc.max) + ukuran,
+      2.8cm), lebar * 0.38)
+    let tersedia = lebar - w-stub
+    if w-kol.sum() <= tersedia { return ((0, n),) }
+    // Awal kepala kelompok di baris pertama: tempat potong yang disukai.
+    let awal-grup = pos.first().map(p => p.x)
+    let kelompok = ()
+    let a = 0
+    let jumlah = 0pt
+    let i = 0
+    while i < n {
+      if i > a and jumlah + w-kol.at(i) > tersedia {
+        // Mundur ke awal kepala kelompok bila memotong di tengah kelompok.
+        let potong = i
+        if not awal-grup.contains(i) {
+          let mundur = awal-grup.filter(x => x > a and x < i)
+          if mundur.len() > 0 { potong = mundur.last() }
+        }
+        kelompok.push((a, potong))
+        a = potong
+        jumlah = range(a, i).map(j => w-kol.at(j)).sum(default: 0pt)
+      }
+      jumlah += w-kol.at(i)
+      i += 1
+    }
+    kelompok.push((a, n))
+    kelompok
   }
 
   let gambar(b) = {
@@ -691,8 +805,29 @@
       })
     }
     else if t == "tabel" {
-      if b.at("lanskap", default: false) { tabel-lanskap(b, bernomor: bernomor) }
-      else { tabel(b, bernomor: bernomor) }
+      let lanskap = b.at("lanskap", default: false)
+      context {
+        let kel = kelompok-kolom(b, if lanskap { tinggi-teks } else { lebar-teks })
+        if kel.len() == 1 {
+          if lanskap { tabel-lanskap(b, bernomor: bernomor) } else { tabel(b, bernomor: bernomor) }
+        } else {
+          // Tabel terlalu lebar: kelompok kolom berikutnya di halaman baru sebagai
+          // "Lanjutan Tabel", kolom uraian diulang, nomor kolom berlanjut.
+          [#metadata((judul: b.judul, kelompok: kel.map(((a, z)) => z - a)))<tabel-kolom>]
+          for (i, (a, z)) in kel.enumerate() {
+            let bk = potong-kolom(b, a, z)
+            let nomor = range(a + 2, z + 2)
+            let akhir = i == kel.len() - 1
+            if lanskap {
+              tabel-lanskap(bk, bernomor: bernomor, lanjutan-kolom: i > 0, nomor-kolom: nomor, dengan-catatan: akhir)
+            } else {
+              if i > 0 { pagebreak(weak: true) }
+              tabel(bk, bernomor: bernomor, bagian: if i == 0 { "utuh" } else { "lanjut" }, dengan-catatan: akhir,
+                nomor-kolom: nomor, jaga-utuh: true)
+            }
+          }
+        }
+      }
     }
     else if t == "gambar" { gambar(b) }
     else if t == "grafik" { grafik(b) }

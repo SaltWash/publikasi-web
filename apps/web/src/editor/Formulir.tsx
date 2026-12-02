@@ -152,6 +152,8 @@ export function FormTampilan() {
           <input id="warna-aksen" type="color" value={g.warnaAksen ?? '#1f5fa8'} disabled={nonaktif} onChange={(e) => set('warnaAksen', e.target.value)} />
           <small className="bantuan">Judul, nomor halaman, dan nomor tabel/gambar. Pastikan kontras cukup terhadap latar putih.</small>
         </div>
+        <Pilihan label="Ornamen halaman" nilai={g.ornamen ?? 'polos'} nonaktif={nonaktif} onUbah={(v) => set('ornamen', v)}
+          opsi={[['polos', 'Polos'], ['sudut', 'Lengkung di sudut atas, nomor halaman berlatar']]} />
         <Pilihan label="Posisi nomor halaman dan running title" nilai={g.posisiFolio ?? 'footer'} nonaktif={nonaktif} onUbah={(v) => set('posisiFolio', v)}
           opsi={[['footer', 'Footer (bawah)'], ['margin-luar', 'Margin luar (tengah tepi halaman)'], ['header', 'Header (atas, kurang lazim)']]} />
         <Pilihan label="Nomor bab" nilai={g.nomorBab ?? 'arab'} nonaktif={nonaktif} onUbah={(v) => set('nomorBab', v)}
