@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState } from 'react';
 import { boleh, type Pengguna } from '../api.ts';
 import { pindah } from '../rute.ts';
 import { TokoProyek, useToko, type Keadaan } from './toko.ts';
@@ -8,7 +8,10 @@ import { EditorBab } from './bab/EditorBab.tsx';
 import { Anggota } from './Anggota.tsx';
 import { Riwayat } from './Riwayat.tsx';
 import { Pemeriksaan } from './Pemeriksaan.tsx';
-import { Pratinjau, TombolEkspor } from './Pratinjau.tsx';
+import { TombolEkspor } from './Ekspor.tsx';
+
+// pdf.js (±1 MB) hanya dimuat saat panel pratinjau dibuka.
+const Pratinjau = lazy(() => import('./Pratinjau.tsx').then((m) => ({ default: m.Pratinjau })));
 
 interface KonteksEditor { toko: TokoProyek; k: Keadaan; pengguna: Pengguna }
 const Ctx = createContext<KonteksEditor | null>(null);
@@ -93,7 +96,7 @@ export function Editor({ proyekId, bagian, pengguna }: { proyekId: string; bagia
           {MENU_AKHIR.map(([id, t]) => <TautanNav key={id} id={id} aktif={aktif === id}>{t}</TautanNav>)}
         </nav>
         <main className="area-sunting">{isi}</main>
-        {pratinjau && <Pratinjau />}
+        {pratinjau && <Suspense fallback={<aside className="panel-pratinjau" aria-busy="true"><div className="kepala-pratinjau"><strong>Pratinjau</strong><span className="redup kecil">Memuat…</span></div></aside>}><Pratinjau /></Suspense>}
       </div>
     </Ctx.Provider>
   );
@@ -107,7 +110,7 @@ function TautanNav({ id, aktif, children }: { id: string; aktif: boolean; childr
 function Pemberitahuan() {
   const { toko, k } = useEditor();
   return (
-    <div className="pemberitahuan">
+    <div className="pemberitahuan" role="alert">
       {k.pesan && <span>{k.pesan}</span>}
       {[...k.konflik].map((b) => (
         <span key={b}> Bagian <b>{b.startsWith('bab:') ? k.data.bab.find((x) => `bab:${x.id}` === b)?.judul ?? b : b}</b> sudah diubah orang lain.{' '}

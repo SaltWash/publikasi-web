@@ -72,7 +72,7 @@ export function EditorBab({ babId }: { babId: string }) {
       <div className="pembatas-bab">
         <div>
           <strong>Pembatas bab</strong>
-          <p className="redup kecil">Opsional. Desain jadi satu halaman penuh; dicetak di halaman ganjil, baliknya kosong, tidak masuk daftar gambar.</p>
+          <p className="redup kecil">Opsional. Desain jadi satu halaman penuh; ditempatkan di halaman ganjil, baliknya kosong, tidak masuk daftar gambar.</p>
           {bisaSunting && (
             <>
               <button type="button" onClick={() => setPilihPembatas(true)}>{bab.pembatas ? 'Ganti pembatas' : 'Pilih pembatas'}</button>

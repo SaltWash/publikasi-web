@@ -36,7 +36,6 @@ export function buatKompilator() {
  * Kompilasi dari daftar berkas proyek [[pathRelatif, isi], ...], mis.
  * [["data.json", Buffer], ["aset/abc.svg", Buffer]].
  * opsi.mode: "final" (default), "draf" (tanda air DRAF), atau "panduan-kover".
- * opsi.halaman: jumlah halaman buku, untuk perkiraan tebal punggung di panduan kover.
  * Mengembalikan { compiler, dokumen, peringatan }; melempar Error berisi
  * `diagnostik` bila gagal.
  */
@@ -86,6 +85,7 @@ export function tanya(compiler, dokumen, selector) {
   return compiler.query(dokumen, { selector });
 }
 
-export function pdf(compiler, dokumen) {
-  return compiler.pdf(dokumen);
+/** opsi: { pdfStandard?: 'ua-1' | 'a-2a' | ... } (lihat RenderPdfOpts typst.ts). */
+export function pdf(compiler, dokumen, opsi = {}) {
+  return compiler.pdf(dokumen, opsi);
 }

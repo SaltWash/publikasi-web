@@ -38,6 +38,11 @@ test('admin pertama mendaftar dan membuat publikasi', async ({ browser }) => {
   await admin.getByLabel('Nama').fill(ADMIN.nama);
   await admin.getByLabel('Surel').fill(ADMIN.surel);
   await admin.getByLabel('Kata sandi').fill(ADMIN.sandi);
+  // Tombol tampilkan kata sandi.
+  await expect(admin.getByLabel('Kata sandi')).toHaveAttribute('type', 'password');
+  await admin.getByRole('button', { name: 'Tampilkan' }).click();
+  await expect(admin.getByLabel('Kata sandi')).toHaveAttribute('type', 'text');
+  await admin.getByRole('button', { name: 'Sembunyikan' }).click();
   await admin.getByRole('button', { name: 'Daftar', exact: true }).click();
   await expect(admin.getByRole('heading', { name: 'Publikasi saya' })).toBeVisible();
   await expect(admin.getByText('Belum ada publikasi')).toBeVisible();
@@ -63,7 +68,10 @@ test('formulir memvalidasi saat ditinggalkan dan menyimpan otomatis', async () =
   await expect(katalog).toHaveAttribute('aria-invalid', 'true');
   await expect(admin.getByText(/Nomor katalog: 7 digit/)).toBeVisible();
 
-  await katalog.fill('1101002.9999');
+  // Spasi dirapikan saat kolom ditinggalkan, sebelum divalidasi.
+  await katalog.fill(' 1101002 .9999 ');
+  await katalog.blur();
+  await expect(katalog).toHaveValue('1101002.9999');
   await expect(katalog).not.toHaveAttribute('aria-invalid', 'true');
   await admin.getByLabel(/^Nomor publikasi/).fill('99990.25001');
   await tersimpan(admin);

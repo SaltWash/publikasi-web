@@ -9,7 +9,8 @@ import { asetDirujuk, ukuranHalamanCm, type Gaya } from '@publikasi-bps/model';
 import { wajibMasuk } from './auth.ts';
 import { aksesProyek } from './proyek.ts';
 import { Galat, type Env, type Konteks } from './konteks.ts';
-import { pastikanUuid } from './util.ts';
+import { bacaJson, pastikanUuid } from './util.ts';
+import { z } from 'zod';
 
 export const BATAS_UNGGAH = 25 * 1024 * 1024;
 
@@ -61,7 +62,8 @@ export interface CatatanPeriksa { tingkat: 'wajib' | 'saran'; pesan: string }
 /**
  * Pemeriksaan kecocokan berkas untuk penggunaannya. Kover dan pembatas mengisi
  * satu halaman penuh, jadi rasio harus sama dengan halaman dan resolusi cukup
- * untuk cetak (≥ 300 ppi; 150 ppi cukup untuk layar, Suplemen Bab 3).
+ * untuk PDF layar: 150 ppi, atau 220 ppi bila perlu lebih tajam (Suplemen Bab 3).
+ * Publikasi diterbitkan sebagai PDF diseminasi, tidak dicetak.
  */
 export function periksaBerkas(info: InfoBerkas, penggunaan: Penggunaan, gaya: Gaya | undefined): CatatanPeriksa[] {
   const c: CatatanPeriksa[] = [];
@@ -78,14 +80,16 @@ export function periksaBerkas(info: InfoBerkas, penggunaan: Penggunaan, gaya: Ga
         if (Math.abs(lebarCm / Wcm - 1) > 0.02) c.push({ tingkat: 'saran', pesan: `Ukuran halaman PDF ${lebarCm.toFixed(1)} cm berbeda dari ${Wcm} cm; akan diskalakan` });
       } else if (!info.vektor) {
         const ppi = info.lebar / (Wcm / 2.54);
-        if (ppi < 150) c.push({ tingkat: 'wajib', pesan: `Resolusi ${Math.round(ppi)} ppi terlalu rendah; minimal 150 ppi untuk layar dan 300 ppi untuk cetak` });
-        else if (ppi < 300) c.push({ tingkat: 'saran', pesan: `Resolusi ${Math.round(ppi)} ppi cukup untuk PDF layar, kurang untuk cetak (≥ 300 ppi)` });
+        if (ppi < 150) c.push({ tingkat: 'wajib', pesan: `Resolusi ${Math.round(ppi)} ppi terlalu rendah dan akan tampak kabur; minimal 150 ppi pada ukuran halaman (${Math.ceil((Wcm / 2.54) * 150)} px lebar)` });
+        else if (ppi > 300) c.push({ tingkat: 'saran', pesan: `Resolusi ${Math.round(ppi)} ppi melebihi kebutuhan layar (150–220 ppi) dan memperbesar PDF; perkecil gambar bila ukuran berkas perlu ditekan` });
       }
     } else {
       c.push({ tingkat: 'saran', pesan: 'Ukuran berkas tidak dapat dibaca; periksa hasilnya pada pratinjau' });
     }
-  } else if (penggunaan === 'gambar' && !info.vektor && info.lebar && info.lebar < 1000) {
-    c.push({ tingkat: 'saran', pesan: `Lebar gambar ${info.lebar} px; untuk lebar penuh A4 disarankan ≥ 1.800 px agar tajam saat dicetak` });
+  } else if (penggunaan === 'gambar' && !info.vektor && info.lebar) {
+    // Bidang teks A4 ±16 cm: 150 ppi ≈ 950 px, 220 ppi ≈ 1.400 px.
+    if (info.lebar < 950) c.push({ tingkat: 'saran', pesan: `Lebar gambar ${info.lebar} px; untuk lebar penuh A4 disarankan 950–1.400 px (150–220 ppi) agar tajam di layar` });
+    else if (info.lebar > 2600) c.push({ tingkat: 'saran', pesan: `Lebar gambar ${info.lebar} px melebihi kebutuhan layar (±1.400 px untuk lebar penuh A4) dan memperbesar PDF` });
   }
   if (penggunaan === 'kover-depan' || penggunaan === 'kover-belakang') {
     c.push({ tingkat: 'saran', pesan: penggunaan === 'kover-depan'
@@ -140,6 +144,41 @@ export function ruteAset(k: Konteks) {
       fs.rmSync(tujuan, { force: true });
       throw e;
     }
+  });
+
+  // Perkecil gambar raster ke kebutuhan layar (220 ppi) agar PDF tidak membengkak.
+  // Berkas asli tetap ada; hasilnya aset baru yang lalu dipilih pengguna.
+  r.post('/:id/aset/:asetId/perkecil', async (c) => {
+    const id = c.req.param('id');
+    await aksesProyek(k.db, id, c.var.pengguna, 'penulis');
+    const { penggunaan } = await bacaJson(c, z.object({ penggunaan: z.enum(['kover-depan', 'kover-belakang', 'pembatas', 'gambar', 'logo']) }));
+    const [a] = await k.db.query<any>('select * from aset where proyek_id = $1 and id = $2', [id, pastikanUuid(c.req.param('asetId'), 'Aset')]);
+    if (!a) throw new Galat(404, 'Aset tidak ditemukan');
+    if (a.jenis !== 'image/png' && a.jenis !== 'image/jpeg') throw new Galat(422, 'Hanya PNG dan JPEG yang dapat diperkecil; SVG/PDF sudah vektor');
+    const [p] = await k.db.query<{ data: { gaya?: Gaya } }>('select data from proyek where id = $1', [id]);
+    const { lebar: Wcm } = ukuranHalamanCm(p!.data.gaya);
+    const halamanPenuh = penggunaan !== 'gambar' && penggunaan !== 'logo';
+    // Bidang teks ±76% lebar halaman; 220 ppi sesuai Suplemen Bab 3 untuk gambar yang perlu tajam.
+    const target = Math.ceil(((halamanPenuh ? Wcm : Wcm * 0.76) / 2.54) * 220);
+    if (!a.lebar_px || a.lebar_px <= target) throw new Galat(422, `Lebar ${a.lebar_px ?? '?'} px sudah sesuai kebutuhan layar (≤ ${target} px)`);
+
+    const { Jimp } = await import('jimp');
+    const gambar = await Jimp.read(fs.readFileSync(jalurBerkas(k.dataDir, id, a.id, a.ekstensi)));
+    gambar.resize({ w: target });
+    const isi = a.jenis === 'image/png'
+      ? await gambar.getBuffer('image/png')
+      : await gambar.getBuffer('image/jpeg', { quality: 85 });
+    const info = kenaliBerkas(isi);
+    const asetId = randomUUID();
+    const tujuan = jalurBerkas(k.dataDir, id, asetId, info.ekstensi);
+    fs.writeFileSync(tujuan + '.tmp', isi);
+    fs.renameSync(tujuan + '.tmp', tujuan);
+    const nama = a.nama_asli.replace(/(\.[a-z0-9]+)?$/i, ` (diperkecil ${info.lebar} px)$1`).slice(0, 200);
+    const [baru] = await k.db.query(
+      `insert into aset (id, proyek_id, nama_asli, jenis, ekstensi, ukuran, sha256, lebar_px, tinggi_px, diunggah_oleh)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning *`,
+      [asetId, id, nama, info.jenis, info.ekstensi, isi.length, createHash('sha256').update(isi).digest('hex'), info.lebar, info.tinggi, c.var.pengguna.id]);
+    return c.json({ aset: baris(baru), pemeriksaan: periksaBerkas(info, penggunaan, p!.data.gaya), ukuranAsal: a.ukuran }, 201);
   });
 
   r.get('/:id/aset', async (c) => {

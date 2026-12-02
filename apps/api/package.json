@@ -16,6 +16,7 @@
     "@publikasi-bps/render": "^0.1.0",
     "hono": "^4.13.23",
     "image-size": "^2.2.0",
+    "jimp": "^2.2.1",
     "pg": "^8.23.1"
   },
   "devDependencies": {

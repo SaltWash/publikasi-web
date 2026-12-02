@@ -35,7 +35,7 @@ export function EditorGrafik({ grafik, onUbah, nonaktif }: { grafik: BlokGrafik;
   return (
     <div className="editor-tabel">
       <Isian label="Judul grafik" nilai={grafik.judul} nonaktif={nonaktif} wajib onUbah={(v) => set({ judul: v })}
-        petunjuk="Apa, di mana, kapan, dan satuan; tanpa titik di akhir. Dicetak di bawah grafik sebagai Gambar x.y."
+        petunjuk="Apa, di mana, kapan, dan satuan; tanpa titik di akhir. Ditampilkan di bawah grafik sebagai Gambar x.y."
         periksa={(v) => (!v.trim() ? 'Judul grafik wajib diisi' : /\.\s*$/.test(v) ? 'Hapus titik di akhir judul' : null)} />
       <div className="grid-isian">
         <Pilihan label="Jenis grafik" nilai={grafik.jenis} opsi={JENIS} nonaktif={nonaktif} onUbah={(v) => set({ jenis: v })}
@@ -102,7 +102,7 @@ export function EditorGrafik({ grafik, onUbah, nonaktif }: { grafik: BlokGrafik;
             onClick={() => set({ seri: [...grafik.seri, { nama: `Seri ${grafik.seri.length + 1}`, nilai: Array(nk).fill(null) }] })}>+ Seri</button>
         </div>
       )}
-      <p className="redup kecil">Seri dibedakan dengan warna sekaligus gaya garis dan penanda, agar tetap terbaca bila dicetak hitam putih. Batasi jumlah seri.</p>
+      <p className="redup kecil">Seri dibedakan dengan warna sekaligus gaya garis dan penanda, agar tetap terbaca oleh pembaca buta warna. Batasi jumlah seri.</p>
 
       <Centang label="Garis acuan (tolok ukur)" nilai={!!grafik.garisAcuan} nonaktif={nonaktif}
         petunjuk="mis. rata-rata provinsi atau target"

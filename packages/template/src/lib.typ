@@ -14,8 +14,10 @@
 // Konstanta pedoman
 // ---------------------------------------------------------------------------
 
-/// Biru nama BPS: CMYK 100/0/0/0 (Pedoman hlm. 66, Bab 5).
-#let biru-bps = cmyk(100%, 0%, 0%, 0%)
+/// Biru nama BPS: CMYK 100/0/0/0 (Pedoman hlm. 66, Bab 5). Publikasi terbit
+/// sebagai PDF layar, jadi dipakai padanan sRGB-nya (process cyan ≈ #00AEEF);
+/// warna CMYK juga menghalangi kepatuhan PDF/A.
+#let biru-bps = rgb("#00aeef")
 /// Font nama BPS: Arial Bold Italic. Liberation Sans memiliki metrik identik
 /// dengan Arial dan dipakai bila Arial tidak tersedia.
 #let font-nama-bps = ("Arial", "Liberation Sans")
@@ -106,7 +108,7 @@
   let font-teks = g.at("fontTeks", default: "Noto Serif")
   let font-judul = g.at("fontJudul", default: "Noto Sans")
   let ukuran = g.at("ukuranTeksPt", default: if W < 16cm { 9.5 } else { 10.5 }) * 1pt
-  let aksen = if g.at("warnaAksen", default: none) != none { rgb(g.warnaAksen) } else { cmyk(100%, 60%, 0%, 12%) }
+  let aksen = if g.at("warnaAksen", default: none) != none { rgb(g.warnaAksen) } else { rgb("#1f5fa8") }
   let gaya-tabel = g.at("gayaTabel", default: "monokrom")
   let per-bab = g.at("penomoranTabelGambar", default: "per-bab") == "per-bab"
   let fmt-bab = n => if g.at("nomorBab", default: "arab") == "romawi" { numbering("I", n) } else { str(n) }
@@ -155,7 +157,16 @@
     set text(font: font-judul, size: ukuran * 0.82)
     let f = text(weight: "bold", fill: aksen, folio)
     let r = if rt != none { text(fill: luma(35%), rt) }
-    let isi = if ganjil {
+    let isi = if posisi-folio == "margin-luar" {
+      // Di margin luar, tengah tinggi halaman: running title tegak (dibaca dari bawah) di atas folio.
+      let lebar-margin = M.outside
+      place(if ganjil { right } else { left } + horizon, dx: if ganjil { -lebar-margin / 2 + 0.6em } else { lebar-margin / 2 - 0.6em },
+        box(width: 1.2em, {
+          set align(center)
+          if rt != none { rotate(-90deg, reflow: true, box(width: H * 0.4, align(center, par(justify: false, r)))); v(0.6em) }
+          f
+        }))
+    } else if ganjil {
       align(right, { r; if rt != none { h(0.8em); text(fill: luma(70%))[|]; h(0.8em) }; f })
     } else {
       align(left, { f; if rt != none { h(0.8em); text(fill: luma(70%))[|]; h(0.8em) }; r })
@@ -165,16 +176,27 @@
   }
 
   // --- Pengaturan dokumen ---------------------------------------------------
-  set document(title: judul-buku, author: meta.penerbit.nama)
+  // Metadata PDF diseminasi: judul, penerbit, deskripsi, kata kunci (istilah indeks).
+  let p0 = data.at("penutup", default: none)
+  let kata-kunci = if p0 == none { () } else { p0.at("indeks", default: ()) }
+  set document(
+    title: judul-buku,
+    author: meta.penerbit.nama,
+    description: (meta.at("anakJudul", default: none), edisi, "Katalog " + meta.katalog).filter(x => x != none).join(" · "),
+    keywords: kata-kunci.map(t => t.trim()).filter(t => t != ""),
+  )
   set page(
     width: W, height: H,
     margin: (inside: M.inside, outside: M.outside, top: M.top, bottom: M.bottom),
     binding: left,
     header: if posisi-folio == "header" { marginal() },
-    footer: if posisi-folio != "header" { marginal() },
-    foreground: if draf {
+    footer: if posisi-folio == "footer" { marginal() },
+    foreground: {
+      if posisi-folio == "margin-luar" { marginal() }
+      if draf {
       place(center + horizon, rotate(-45deg, text(font: font-judul, size: W / 4.5, weight: "bold",
         fill: rgb(200, 30, 30, 45))[DRAF]))
+      }
     },
   )
   set text(font: font-teks, size: ukuran, lang: "id", region: "ID", hyphenate: true)
@@ -358,7 +380,7 @@
     align(center, block(width: w, figure(
       kind: image, supplement: [Gambar],
       caption: figure.caption(position: bottom, [#b.judul]),
-      { image(aset(b.berkas), width: 100%); catatan-sumber(b) },
+      { image(aset(b.berkas), width: 100%, alt: if b.at("alt", default: none) not in (none, "") { b.alt } else { b.judul }); catatan-sumber(b) },
     )))
   }
 
@@ -609,7 +631,7 @@
   // menggantinya dengan berkas resmi internal melalui `logoBps`.
   let logo-bps(ukuran-logo) = {
     let l = data.at("logoBps", default: none)
-    image(if l != none { aset(l) } else { "/assets/logo-bps.svg" }, height: ukuran-logo)
+    image(if l != none { aset(l) } else { "/assets/logo-bps.svg" }, height: ukuran-logo, alt: "Logo Badan Pusat Statistik")
   }
 
   let nama-bps(ukuran-nama, warna: biru-bps) = {
@@ -654,7 +676,7 @@
     place(center + horizon, rotate(-35deg, text(font: font-judul, size: 34pt, weight: "bold", fill: luma(88%))[PLACEHOLDER KOVER]))
     // Garuda hanya untuk buku eksternal pusat yang ditandatangani Kepala BPS (§4.2.1).
     if meta.at("garuda", default: false) {
-      place(top + left, image("/assets/garuda-pancasila.svg", height: 2.4cm))
+      place(top + left, image("/assets/garuda-pancasila.svg", height: 2.4cm, alt: "Lambang negara Garuda Pancasila"))
     }
     place(top + right, blok-katalog-kanan(10pt))
     place(left + horizon, dy: -1cm, block(width: W - 3.2cm, {
@@ -725,7 +747,7 @@
   let kover(sisi) = {
     let k = data.at("kover", default: (:))
     let berkas = if k == none { none } else { k.at(sisi, default: none) }
-    penuh(if berkas != none { image(aset(berkas), width: W, height: H, fit: "cover") }
+    penuh(if berkas != none { image(aset(berkas), width: W, height: H, fit: "cover", alt: "Kover " + sisi + ": " + judul-buku) }
       else if sisi == "depan" { kover-depan-placeholder() } else { kover-belakang-placeholder() })
     m-tanpa-marginal
   }
@@ -856,7 +878,7 @@
     let batas-aman(isi) = {
       isi
       place(top + left, dx: 1cm, dy: 1cm, rect(width: W - 2cm, height: H - 2cm, stroke: (paint: rgb("#d0021b"), dash: "dashed", thickness: 0.6pt)))
-      place(top + left, dx: 1.1cm, dy: 0.45cm, text(font: font-judul, size: 6.5pt, fill: rgb("#d0021b"))[Batas aman 1 cm: teks dan logo di dalam garis ini. Untuk cetak, perpanjang latar 3 mm melewati tepi (bleed).])
+      place(top + left, dx: 1.1cm, dy: 0.45cm, text(font: font-judul, size: 6.5pt, fill: rgb("#d0021b"))[Batas aman 1 cm: teks dan logo di dalam garis ini agar tidak terpotong tampilan penampil PDF.])
     }
     set text(font: font-judul)
     set par(justify: false)
@@ -865,17 +887,15 @@
     linebreak()
     text(size: 12pt, judul-buku)
     v(1em)
-    let tebal = if halaman-buku != none { halaman-buku / 2 * 0.01 } else { none } // cm, HVS 80 g ±0,1 mm per lembar
     let baris = (
       ([Ukuran jadi], [#angka-cm(W / 1cm) × #angka-cm(H / 1cm) cm (lebar × tinggi)]),
-      ([Bleed untuk cetak], [3 mm di setiap sisi; ukuran berkas dengan bleed #angka-cm(W / 1cm + 0.6) × #angka-cm(H / 1cm + 0.6) cm]),
-      ([Format unggahan], [PDF atau SVG (vektor), atau PNG/JPEG ≥ 300 ppi pada ukuran jadi]),
+      ([Media], [PDF diseminasi (tidak dicetak); kover seukuran halaman PDF, tanpa bleed dan tanda potong]),
+      ([Format unggahan], [PDF atau SVG (vektor), atau PNG/JPEG 150–220 ppi: #calc.ceil(W / 2.54cm * 150)–#calc.ceil(W / 2.54cm * 220) × #calc.ceil(H / 2.54cm * 150)–#calc.ceil(H / 2.54cm * 220) px]),
       ([Judul], [Persis: *#judul-buku*#if meta.at("anakJudul", default: none) != none [; anak judul: #meta.anakJudul]#if edisi != none [; edisi: #edisi]. Tanpa font dekoratif.]),
       ([Kanan atas depan], [Katalog: #meta.katalog#if meta.at("issn", default: none) != none [, di bawahnya ISSN #meta.issn]]),
       ([Garuda], if meta.at("garuda", default: false) [Ya, kiri atas; posisinya lebih tinggi dari logo lain dan bagian bawahnya sejajar katalog/ISSN.] else [Tidak dipakai (hanya untuk buku eksternal pusat yang ditandatangani Kepala BPS).]),
       ([Logo dan nama BPS], [Bawah kover depan. Nama Arial Bold Italic kapital, warna CMYK 100/0/0/0, putih, atau hitam; BPS daerah ditulis dua baris. Logo tanpa bayangan, emboss, atau garis tepi.]),
       ([Kover belakang], [Tanpa abstraksi. Slogan DATA MENCERDASKAN BANGSA di tengah. Kiri bawah: logo, nama, dan alamat penerbit. Kanan bawah: barcode#if barcode != none [ #barcode.label (berkas barcode tersedia untuk diunduh)], hitam di atas putih.]),
-      ([Punggung], if tebal != none [Perkiraan tebal #angka-cm(tebal) cm untuk #halaman-buku halaman pada HVS 80 g (cek ke percetakan). #if tebal >= 0.8 [Tebal ≥ 0,8 cm: judul ditulis menurun dari atas, tahun di bawah, logo BPS tegak di atas, sisakan 3 cm dari bawah untuk kode pustaka.] else [Kurang dari 0,8 cm: punggung tanpa teks wajib.]] else [Hitung dari jumlah halaman dan gramatur kertas.]),
       ([Lain-lain], [Buku rilis Agustus wajib memuat logo HUT RI tahun bersangkutan. Logo sensus di kanan atas kover belakang bila sedang dipromosikan. Cantumkan sumber ilustrasi pada halaman katalog.]),
     )
     table(columns: (4.2cm, 1fr), stroke: none, inset: (x: 0pt, y: 5pt), row-gutter: 2pt,
@@ -944,7 +964,7 @@
 
     if bab.at("pembatas", default: none) != none {
       // Pembatas di halaman ganjil; baliknya genap; teks bab mulai ganjil berikutnya.
-      penuh(image(aset(bab.pembatas), width: W, height: H, fit: "cover"))
+      penuh(image(aset(bab.pembatas), width: W, height: H, fit: "cover", alt: "Pembatas Bab " + fmt-bab(i + 1) + ": " + bab.judul))
       place(hide(judul-bab))
       m-tanpa-marginal
       pagebreak()

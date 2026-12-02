@@ -1,11 +1,12 @@
-import { Component, StrictMode, useEffect, useState, type ReactNode } from 'react';
+import { Component, lazy, StrictMode, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, type Pengguna } from './api.ts';
 import { useRute, pindah } from './rute.ts';
 import { Masuk } from './halaman/Masuk.tsx';
 import { DaftarProyek } from './halaman/DaftarProyek.tsx';
-import { Editor } from './editor/Editor.tsx';
 import './gaya.css';
+
+const Editor = lazy(() => import('./editor/Editor.tsx').then((m) => ({ default: m.Editor })));
 
 function App() {
   const [pengguna, setPengguna] = useState<Pengguna | null | undefined>(undefined);
@@ -28,7 +29,11 @@ function App() {
   };
 
   if (rute[0] === 'proyek' && rute[1]) {
-    return <Editor key={rute[1]} proyekId={rute[1]} bagian={rute.slice(2)} pengguna={pengguna} />;
+    return (
+      <Suspense fallback={<div className="memuat-layar">Memuat editor…</div>}>
+        <Editor key={rute[1]} proyekId={rute[1]} bagian={rute.slice(2)} pengguna={pengguna} />
+      </Suspense>
+    );
   }
   return <DaftarProyek pengguna={pengguna} onKeluar={keluar} />;
 }

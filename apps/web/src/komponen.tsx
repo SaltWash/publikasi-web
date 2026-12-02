@@ -36,9 +36,11 @@ interface PropsIsian {
   /** Mengembalikan pesan galat, atau null bila valid. Diperiksa setelah kolom pernah ditinggalkan. */
   periksa?: (v: string) => string | null;
   daftarSaran?: string[];
+  /** Merapikan masukan saat kolom ditinggalkan (mis. menghapus spasi), sebelum divalidasi. */
+  normalisasi?: (v: string) => string;
 }
 
-export function Isian({ label, nilai, onUbah, petunjuk, wajib, nonaktif, jenis = 'text', placeholder, multibaris, periksa, daftarSaran }: PropsIsian) {
+export function Isian({ label, nilai, onUbah, petunjuk, wajib, nonaktif, jenis = 'text', placeholder, multibaris, periksa, daftarSaran, normalisasi }: PropsIsian) {
   const id = useId();
   const [disentuh, setDisentuh] = useState(false);
   const teks = nilai === undefined || nilai === null ? '' : String(nilai);
@@ -48,7 +50,10 @@ export function Isian({ label, nilai, onUbah, petunjuk, wajib, nonaktif, jenis =
     'aria-invalid': galat ? true : undefined,
     'aria-required': wajib || undefined,
     'aria-describedby': `${id}-bantuan`,
-    onBlur: () => setDisentuh(true),
+    onBlur: () => {
+      setDisentuh(true);
+      if (normalisasi) { const rapi = normalisasi(teks); if (rapi !== teks) onUbah(rapi); }
+    },
   };
   return (
     <div className="isian">
@@ -57,7 +62,25 @@ export function Isian({ label, nilai, onUbah, petunjuk, wajib, nonaktif, jenis =
         ? <textarea {...umum} rows={3} onChange={(e) => onUbah(e.target.value)} />
         : <input {...umum} type={jenis} list={daftarSaran ? `${id}-saran` : undefined} onChange={(e) => onUbah(e.target.value)} />}
       {daftarSaran && <datalist id={`${id}-saran`}>{daftarSaran.map((s) => <option key={s} value={s} />)}</datalist>}
-      <small id={`${id}-bantuan`} className={galat ? 'bantuan galat' : 'bantuan'}>{galat ?? petunjuk ?? ''}</small>
+      <small id={`${id}-bantuan`} className={galat ? 'bantuan galat' : 'bantuan'} aria-live="polite">{galat ?? petunjuk ?? ''}</small>
+    </div>
+  );
+}
+
+/** Kolom kata sandi dengan tombol tampilkan/sembunyikan. */
+export function IsianSandi({ label, nilai, onUbah, autoComplete, minLength, id }: {
+  label: string; nilai: string; onUbah: (v: string) => void; autoComplete: string; minLength?: number; id?: string;
+}) {
+  const otomatis = useId();
+  const idKolom = id ?? otomatis;
+  const [lihat, setLihat] = useState(false);
+  return (
+    <div className="isian">
+      <label htmlFor={idKolom}>{label}</label>
+      <div className="kolom-sandi">
+        <input id={idKolom} type={lihat ? 'text' : 'password'} value={nilai} onChange={(e) => onUbah(e.target.value)} required minLength={minLength} autoComplete={autoComplete} />
+        <button type="button" className="ikon" onClick={() => setLihat(!lihat)} aria-pressed={lihat} aria-controls={idKolom}>{lihat ? 'Sembunyikan' : 'Tampilkan'}</button>
+      </div>
     </div>
   );
 }

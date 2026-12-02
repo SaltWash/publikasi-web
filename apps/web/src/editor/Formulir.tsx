@@ -8,6 +8,14 @@ import { SuntingBlok } from './bab/SuntingBlok.tsx';
 
 const opsional = (v: string) => (v.trim() === '' ? undefined : v);
 
+// Normalisasi sebelum validasi: spasi dibuang, ISSN 8 digit diberi tanda hubung, X kapital.
+const rapiNomor = (v: string) => v.replace(/\s+/g, '');
+const rapiIssn = (v: string) => {
+  const d = v.replace(/[^\dxX]/g, '').toUpperCase();
+  return d.length === 8 ? `${d.slice(0, 4)}-${d.slice(4)}` : v.trim();
+};
+const rapiIsbn = (v: string) => v.trim().replace(/\s+/g, '-');
+
 const cekKatalog = (v: string) => (/^\d{7}(\.(\d{2}|\d{4}|\d{7}))?$/.test(v) || /^\[.*\]$/.test(v) ? null
   : 'Nomor katalog: 7 digit, lalu titik dan kode wilayah 2, 4, atau 7 digit bila bukan nasional, mis. 1102001.3171');
 const cekNomorPublikasi = (tahun: number) => (v: string) => {
@@ -49,7 +57,7 @@ export function FormInfo() {
 
         <h3>Edisi</h3>
         <Centang label="Terbitan berseri (bervolume)" nilai={!!m.edisi} nonaktif={nonaktif}
-          petunjuk="untuk buku rutin atau ber-ISSN; dicetak di bawah judul"
+          petunjuk="untuk buku rutin atau ber-ISSN; ditampilkan di bawah judul"
           onUbah={(v) => set('edisi', v ? { volume: 1, tahun: m.tahunTerbit } : undefined)} />
         {m.edisi && (
           <div className="grid-isian tiga">
@@ -64,10 +72,11 @@ export function FormInfo() {
 
       <Bagian judul="Penomoran" keterangan="Katalog dan nomor publikasi dari Direktorat Diseminasi Statistik. ISSN untuk buku eksternal rutin; ISBN opsional untuk buku eksternal ad hoc.">
         <div className="grid-isian">
-          <Isian label="Nomor katalog" nilai={m.katalog} onUbah={(v) => set('katalog', v)} wajib nonaktif={nonaktif} placeholder="1102001.3171" periksa={cekKatalog} />
-          <Isian label="Nomor publikasi" nilai={m.nomorPublikasi} onUbah={(v) => set('nomorPublikasi', v)} wajib nonaktif={nonaktif} placeholder="31710.25009" periksa={cekNomorPublikasi(m.tahunTerbit)} />
-          <Isian label="ISSN" nilai={m.issn} onUbah={(v) => set('issn', opsional(v))} nonaktif={nonaktif} placeholder="0000-0000" periksa={cekIssn} />
-          <Isian label="ISBN" nilai={m.isbn} onUbah={(v) => set('isbn', opsional(v))} nonaktif={nonaktif} placeholder="978-602-000-000-0" periksa={cekIsbn} />
+          <Isian label="Nomor katalog" nilai={m.katalog} onUbah={(v) => set('katalog', v)} wajib nonaktif={nonaktif} placeholder="1102001.3171" periksa={cekKatalog} normalisasi={rapiNomor} />
+          <Isian label="Nomor publikasi" nilai={m.nomorPublikasi} onUbah={(v) => set('nomorPublikasi', v)} wajib nonaktif={nonaktif} placeholder="31710.25009" periksa={cekNomorPublikasi(m.tahunTerbit)} normalisasi={rapiNomor} />
+          <Isian label="ISSN" nilai={m.issn} onUbah={(v) => set('issn', opsional(v))} nonaktif={nonaktif} placeholder="0000-0000" periksa={cekIssn} normalisasi={rapiIssn} />
+          <Isian label="ISBN" nilai={m.isbn} onUbah={(v) => set('isbn', opsional(v))} nonaktif={nonaktif} placeholder="978-602-000-000-0" periksa={cekIsbn} normalisasi={rapiIsbn}
+            petunjuk="Media PDF: pada formulir ISBN Perpusnas, judul diberi GMD [sumber elektronis]." />
           <Pilihan label="Sifat" nilai={m.sifat ?? 'eksternal'} nonaktif={nonaktif} onUbah={(v) => set('sifat', v)}
             opsi={[['eksternal', 'Eksternal (tampil di situs untuk publik)'], ['internal', 'Internal (akses terbatas)']]} />
           <Pilihan label="Periodisasi" nilai={m.periodisasi ?? 'rutin'} nonaktif={nonaktif} onUbah={(v) => set('periodisasi', v)}
@@ -97,10 +106,8 @@ export function FormInfo() {
           <Isian label="Penyusun naskah" nilai={m.penyusunNaskah} onUbah={(v) => set('penyusunNaskah', v)} wajib nonaktif={nonaktif} />
           <Isian label="Penyunting" nilai={m.penyunting} onUbah={(v) => set('penyunting', v)} wajib nonaktif={nonaktif} />
           <Isian label="Pembuat kover" nilai={m.pembuatKover} onUbah={(v) => set('pembuatKover', v)} wajib nonaktif={nonaktif} />
-          <Isian label="Dicetak oleh" nilai={m.dicetakOleh} onUbah={(v) => set('dicetakOleh', opsional(v))} nonaktif={nonaktif} petunjuk="Kosongkan bila hanya terbit elektronik." />
           <Isian label="Sumber ilustrasi" nilai={m.sumberIlustrasi} onUbah={(v) => set('sumberIlustrasi', opsional(v))} nonaktif={nonaktif}
             petunjuk="Alamat situs untuk ilustrasi eksternal, atau nama unit pembuat." />
-          <Isian label="Cetakan" nilai={m.cetakan} onUbah={(v) => set('cetakan', opsional(v))} nonaktif={nonaktif} placeholder="Cetakan ke-2 (Juni 2025)" />
         </div>
       </Bagian>
     </>
@@ -142,10 +149,10 @@ export function FormTampilan() {
         <div className="isian">
           <label htmlFor="warna-aksen">Warna aksen</label>
           <input id="warna-aksen" type="color" value={g.warnaAksen ?? '#1f5fa8'} disabled={nonaktif} onChange={(e) => set('warnaAksen', e.target.value)} />
-          <small className="bantuan">Judul, nomor halaman, dan nomor tabel/gambar. Warna apa pun menjadikan versi cetak berwarna.</small>
+          <small className="bantuan">Judul, nomor halaman, dan nomor tabel/gambar. Pastikan kontras cukup terhadap latar putih.</small>
         </div>
         <Pilihan label="Posisi nomor halaman dan running title" nilai={g.posisiFolio ?? 'footer'} nonaktif={nonaktif} onUbah={(v) => set('posisiFolio', v)}
-          opsi={[['footer', 'Footer (bawah)'], ['header', 'Header (atas, kurang lazim)']]} />
+          opsi={[['footer', 'Footer (bawah)'], ['margin-luar', 'Margin luar (tengah tepi halaman)'], ['header', 'Header (atas, kurang lazim)']]} />
         <Pilihan label="Nomor bab" nilai={g.nomorBab ?? 'arab'} nonaktif={nonaktif} onUbah={(v) => set('nomorBab', v)}
           opsi={[['arab', 'Arab (Bab 1, 2, 3)'], ['romawi', 'Romawi (Bab I, II, III)']]} petunjuk="Subbab selalu Arab bertitik: 1.1, 1.1.1." />
         <Pilihan label="Penomoran tabel dan gambar" nilai={g.penomoranTabelGambar ?? 'per-bab'} nonaktif={nonaktif} onUbah={(v) => set('penomoranTabelGambar', v)}

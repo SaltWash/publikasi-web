@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, GalatApi, type Pengguna } from '../api.ts';
-import { Dialog } from '../komponen.tsx';
+import { Dialog, IsianSandi } from '../komponen.tsx';
 
 export function KelolaPengguna({ onTutup }: { onTutup: () => void }) {
   const [daftar, setDaftar] = useState<Pengguna[]>([]);
@@ -30,8 +30,8 @@ export function KelolaPengguna({ onTutup }: { onTutup: () => void }) {
           <label>Nama<input value={f.nama} onChange={(e) => setF({ ...f, nama: e.target.value })} required /></label>
           <label>Surel<input type="email" value={f.surel} onChange={(e) => setF({ ...f, surel: e.target.value })} required /></label>
         </div>
-        <label>Kata sandi awal (min. 10 karakter)<input type="password" value={f.sandi} onChange={(e) => setF({ ...f, sandi: e.target.value })} required minLength={10} autoComplete="new-password" /></label>
-        {pesan && <div className="pesan-info">{pesan}</div>}
+        <IsianSandi label="Kata sandi awal (min. 10 karakter)" nilai={f.sandi} onUbah={(v) => setF({ ...f, sandi: v })} minLength={10} autoComplete="new-password" />
+        {pesan && <div className="pesan-info" role="status">{pesan}</div>}
         <div className="aksi"><button className="utama">Buat akun</button></div>
       </form>
       <h4>Pengguna aktif</h4>

@@ -65,6 +65,8 @@ export function ruteRender(k: Konteks) {
       'X-Versi': String(p!.versi),
       'X-Jumlah-Halaman': hasil.jumlahHalaman ? `${hasil.jumlahHalaman.romawi}+${hasil.jumlahHalaman.arab}` : '',
       'X-Jumlah-Temuan': String(temuan.length),
+      'X-Standar-PDF': hasil.standar ?? 'bertag',
+      'X-Ukuran-Berkas': String(hasil.pdf.length),
     });
   });
 
@@ -88,11 +90,7 @@ export function ruteRender(k: Konteks) {
     await aksesProyek(k.db, id, c.var.pengguna, 'pembaca');
     const [p] = await k.db.query<{ data: Publikasi }>('select data from proyek where id = $1', [id]);
     try {
-      const berkas = await berkasRender(k, id, p!.data);
-      // Render buku dulu untuk mengetahui jumlah halaman isi (perkiraan tebal punggung).
-      const buku = await k.perender.render(berkas, { mode: 'final' });
-      const halamanIsi = Math.max(0, (buku.ringkasan?.totalHalaman ?? 4) - 4);
-      const hasil = await k.perender.render(berkas, { mode: 'panduan-kover', halaman: halamanIsi });
+      const hasil = await k.perender.render(await berkasRender(k, id, p!.data), { mode: 'panduan-kover' });
       return c.body(new Uint8Array(hasil.pdf), 200, {
         'Content-Type': 'application/pdf',
         'Content-Disposition': `attachment; filename="panduan-kover.pdf"; filename*=UTF-8''${encodeURIComponent(`Panduan kover - ${judulLengkap(p!.data)}.pdf`)}`,

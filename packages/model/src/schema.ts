@@ -92,6 +92,7 @@ export const Metadata = z.object({
   penyusunNaskah: teksPendek,
   penyunting: teksPendek,
   pembuatKover: teksPendek,
+  /** Hanya untuk publikasi lama yang dicetak; publikasi PDF tidak mengisinya. */
   dicetakOleh: teksPendek.optional(),
   sumberIlustrasi: teksPendek.optional(),
   cetakan: teksPendek.optional(),
@@ -151,6 +152,8 @@ export const BlokGambar = z.object({
   tipe: z.literal('gambar'),
   judul: teksPendek,
   berkas: jalurAset,
+  /** Teks alternatif untuk pembaca layar (PDF/UA): isi gambar, bukan judulnya. Bila kosong dipakai judul. */
+  alt: z.string().max(1000).optional(),
   lebar: z.enum(['penuh', 'tiga-perempat', 'setengah']).optional(),
   catatan: z.array(Teks).max(30).optional(),
   sumber: teksPendek.optional(),

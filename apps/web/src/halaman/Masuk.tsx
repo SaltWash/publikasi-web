@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, GalatApi, type Pengguna } from '../api.ts';
+import { IsianSandi } from '../komponen.tsx';
 
 export function Masuk({ onMasuk }: { onMasuk: (p: Pengguna) => void }) {
   const [mode, setMode] = useState<'masuk' | 'daftar'>('masuk');
@@ -34,11 +35,9 @@ export function Masuk({ onMasuk }: { onMasuk: (p: Pengguna) => void }) {
           <label>Nama<input value={nama} onChange={(e) => setNama(e.target.value)} required autoComplete="name" /></label>
         )}
         <label>Surel<input type="email" value={surel} onChange={(e) => setSurel(e.target.value)} required autoComplete="username" /></label>
-        <label>Kata sandi
-          <input type="password" value={sandi} onChange={(e) => setSandi(e.target.value)} required minLength={mode === 'daftar' ? 10 : undefined}
-            autoComplete={mode === 'masuk' ? 'current-password' : 'new-password'} />
-        </label>
-        {galat && <div className="pesan-galat">{galat}</div>}
+        <IsianSandi label="Kata sandi" nilai={sandi} onUbah={setSandi} minLength={mode === 'daftar' ? 10 : undefined}
+          autoComplete={mode === 'masuk' ? 'current-password' : 'new-password'} />
+        {galat && <div className="pesan-galat" role="alert">{galat}</div>}
         <button className="utama" disabled={sibuk}>{mode === 'masuk' ? 'Masuk' : 'Daftar'}</button>
         <button type="button" className="tautan" onClick={() => { setMode(mode === 'masuk' ? 'daftar' : 'masuk'); setGalat(''); }}>
           {mode === 'masuk' ? 'Belum punya akun? Daftar (pengguna pertama menjadi admin)' : 'Sudah punya akun? Masuk'}

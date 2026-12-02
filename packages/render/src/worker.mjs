@@ -9,10 +9,22 @@ const compiler = buatKompilator();
 parentPort.on('message', ({ id, berkas, mode, halaman }) => {
   try {
     const { dokumen, peringatan } = kompilasiBerkas(berkas, { mode, halaman }, compiler);
-    const isi = new Uint8Array(pdf(compiler, dokumen)); // salin: buffer napi tidak bisa ditransfer
+    // PDF final: PDF/UA-1 (bertag, dapat diakses). Bila konten belum memenuhi
+    // (mis. data lama tanpa teks alternatif), tetap hasilkan PDF bertag biasa.
+    let standar = mode === 'final' ? 'ua-1' : null;
+    let mentah;
+    try {
+      mentah = pdf(compiler, dokumen, standar ? { pdfStandard: standar } : {});
+    } catch (e) {
+      if (!standar) throw e;
+      peringatan.push({ severity: 2, message: `PDF/UA-1 tidak terpenuhi: ${String(e.message ?? e).slice(0, 300)}` });
+      standar = null;
+      mentah = pdf(compiler, dokumen, {});
+    }
+    const isi = new Uint8Array(mentah); // salin: buffer napi tidak bisa ditransfer
     const ringkasan = tanya(compiler, dokumen, '<ringkasan>')[0]?.value ?? null;
     const jumlahHalaman = tanya(compiler, dokumen, '<jumlah-halaman>')[0]?.value ?? null;
-    parentPort.postMessage({ id, ok: true, pdf: isi, ringkasan, jumlahHalaman, peringatan });
+    parentPort.postMessage({ id, ok: true, pdf: isi, ringkasan, jumlahHalaman, peringatan, standar });
   } catch (e) {
     parentPort.postMessage({ id, ok: false, pesan: e.message, diagnostik: e.diagnostik ?? [] });
   }

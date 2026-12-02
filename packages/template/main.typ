@@ -1,7 +1,6 @@
 // Titik masuk kompilasi. Konten proyek dipetakan ke /proyek/ oleh perender
 // (data.json + aset/), sehingga template tidak bergantung pada lokasi disk.
 // sys.inputs.mode: "final", "draf" (tanda air DRAF), atau "panduan-kover".
-// sys.inputs.halaman: jumlah halaman buku (untuk perkiraan tebal punggung).
 #import "src/lib.typ": buku
 
 #let mode = sys.inputs.at("mode", default: "final")

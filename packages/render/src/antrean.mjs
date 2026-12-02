@@ -15,7 +15,7 @@ export class AntreanRender {
       if (!t) return;
       this.#tunggu.delete(m.id);
       if (this.#tunggu.size === 0) w.unref(); // jangan menahan proses saat menganggur
-      if (m.ok) t.resolve({ pdf: Buffer.from(m.pdf), ringkasan: m.ringkasan, jumlahHalaman: m.jumlahHalaman, peringatan: m.peringatan });
+      if (m.ok) t.resolve({ pdf: Buffer.from(m.pdf), ringkasan: m.ringkasan, jumlahHalaman: m.jumlahHalaman, peringatan: m.peringatan, standar: m.standar });
       else t.reject(Object.assign(new Error(m.pesan), { diagnostik: m.diagnostik }));
     });
     w.on('error', (e) => this.#gagalSemua(e));

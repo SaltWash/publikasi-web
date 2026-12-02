@@ -1,16 +1,16 @@
 // Pemilih dan pengunggah aset proyek (gambar, kover jadi, pembatas).
 import { useEffect, useState } from 'react';
-import { api, GalatApi, urlAset, type Aset, type CatatanPeriksa } from '../api.ts';
+import { api, GalatApi, ukuranBerkas, urlAset, type Aset, type CatatanPeriksa } from '../api.ts';
 import { DaftarCatatan, Dialog, Kosong } from '../komponen.tsx';
 import { useEditor } from './Editor.tsx';
 
 export type Penggunaan = 'kover-depan' | 'kover-belakang' | 'pembatas' | 'gambar' | 'logo';
 
 const PETUNJUK: Record<Penggunaan, string> = {
-  'kover-depan': 'Desain jadi satu halaman penuh seukuran buku. PNG/JPEG ≥ 300 ppi, atau PDF/SVG.',
-  'kover-belakang': 'Desain jadi satu halaman penuh seukuran buku. PNG/JPEG ≥ 300 ppi, atau PDF/SVG.',
+  'kover-depan': 'Desain jadi satu halaman penuh seukuran halaman PDF. PDF/SVG, atau PNG/JPEG 150–220 ppi (A4: ±1.250–1.800 px lebar).',
+  'kover-belakang': 'Desain jadi satu halaman penuh seukuran halaman PDF. PDF/SVG, atau PNG/JPEG 150–220 ppi (A4: ±1.250–1.800 px lebar).',
   pembatas: 'Desain jadi satu halaman penuh; ditempatkan di halaman ganjil sebelum bab.',
-  gambar: 'Grafik, peta, foto, atau infografis. SVG/PDF tetap tajam; PNG/JPEG minimal 1.800 px untuk lebar penuh A4.',
+  gambar: 'Peta, foto, atau infografis. SVG/PDF tetap tajam; PNG/JPEG 950–1.400 px untuk lebar penuh A4. Untuk grafik dari angka, pakai blok Grafik dari data.',
   logo: 'Berkas resmi logo BPS (SK Kepala BPS 248/2006) tanpa efek bayangan atau garis tepi.',
 };
 
@@ -25,7 +25,23 @@ export function PilihAset({ penggunaan, onPilih, onTutup }: { penggunaan: Penggu
   const [daftar, setDaftar] = useState<Aset[] | null>(null);
   const [sibuk, setSibuk] = useState(false);
   const [galat, setGalat] = useState('');
-  const [hasil, setHasil] = useState<{ aset: Aset; pemeriksaan: CatatanPeriksa[] } | null>(null);
+  const [hasil, setHasil] = useState<{ aset: Aset; pemeriksaan: CatatanPeriksa[]; ukuranAsal?: number } | null>(null);
+
+  const perkecil = async (a: Aset) => {
+    setSibuk(true);
+    setGalat('');
+    try {
+      const r = await api.post(`/proyek/${k.id}/aset/${a.id}/perkecil`, { penggunaan });
+      setHasil(r);
+      setDaftar((d) => [r.aset, ...(d ?? [])]);
+    } catch (e) {
+      setGalat(e instanceof GalatApi ? e.message : 'Gagal memperkecil gambar');
+    } finally {
+      setSibuk(false);
+    }
+  };
+  const bisaPerkecil = (h: NonNullable<typeof hasil>) =>
+    (h.aset.jenis === 'image/png' || h.aset.jenis === 'image/jpeg') && h.pemeriksaan.some((c) => /melebihi kebutuhan/.test(c.pesan));
 
   useEffect(() => { api.get(`/proyek/${k.id}/aset`).then((r) => setDaftar(r.aset)); }, [k.id]);
 
@@ -60,9 +76,12 @@ export function PilihAset({ penggunaan, onPilih, onTutup }: { penggunaan: Penggu
         <div className="kartu hasil-unggah">
           <Pratilik aset={hasil.aset} kecil />
           <div>
-            <p><strong>{hasil.aset.namaAsli}</strong> terunggah.</p>
+            <p><strong>{hasil.aset.namaAsli}</strong> terunggah ({hasil.aset.lebar ? `${hasil.aset.lebar} × ${hasil.aset.tinggi} px, ` : ''}{ukuranBerkas(hasil.aset.ukuran)}{hasil.ukuranAsal ? `; semula ${ukuranBerkas(hasil.ukuranAsal)}` : ''}).</p>
             <DaftarCatatan catatan={hasil.pemeriksaan} />
-            <button type="button" className="utama" onClick={() => onPilih(hasil.aset, hasil.pemeriksaan)}>Gunakan berkas ini</button>
+            <div className="aksi" style={{ justifyContent: 'flex-start' }}>
+              <button type="button" className="utama" onClick={() => onPilih(hasil.aset, hasil.pemeriksaan)}>Gunakan berkas ini</button>
+              {bisaPerkecil(hasil) && <button type="button" disabled={sibuk} onClick={() => perkecil(hasil.aset)}>{sibuk ? 'Memperkecil…' : 'Perkecil ke ukuran layar'}</button>}
+            </div>
           </div>
         </div>
       )}
@@ -76,6 +95,7 @@ export function PilihAset({ penggunaan, onPilih, onTutup }: { penggunaan: Penggu
               <button type="button" onClick={() => onPilih(a, [])} title={a.namaAsli}>
                 <Pratilik aset={a} kecil />
                 <span className="kecil">{a.namaAsli}</span>
+                <span className="kecil redup">{ukuranBerkas(a.ukuran)}</span>
               </button>
             </li>
           ))}

@@ -149,6 +149,11 @@ describe('varian', () => {
       return d;
     }));
   });
+  test('folio di margin luar', () => {
+    const h = render((d) => { d.gaya.posisiFolio = 'margin-luar'; return d; });
+    ujiInvarian(h);
+    assert.ok(h.folio.length > 10);
+  });
   test('tanpa penjelasan umum dan penutup, dengan sambutan dan abstraksi', () => {
     ujiInvarian(render((d) => {
       d.penjelasanUmum = false;
@@ -235,5 +240,25 @@ describe('tahap 4: grafik, indeks, barcode, panduan kover', () => {
     assert.ok(pdfTeks.length > 1000);
     assert.equal(tanya(compiler, dokumen, '<barcode-tercetak>').length, 1);
     assert.equal(tanya(compiler, dokumen, '<ringkasan>').length, 0); // bukan buku
+  });
+});
+
+describe('PDF diseminasi', () => {
+  test('publikasi contoh memenuhi PDF/UA-1 (bertag, teks alternatif) dengan metadata', () => {
+    const { dokumen } = kompilasi(CONTOH, compiler);
+    const isi = compiler.pdf(dokumen, { pdfStandard: 'ua-1' });
+    const teks = Buffer.from(isi).toString('latin1');
+    assert.match(teks, /pdfuaid:part/);
+    assert.match(teks, /Statistik Daerah Kabupaten Contoh 2025/);
+  });
+  test('gambar tanpa teks alternatif tetap lolos PDF/UA-1 (judul dipakai sebagai alternatif)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pub-bps-'));
+    fs.cpSync(path.join(CONTOH, 'aset'), path.join(dir, 'aset'), { recursive: true });
+    const d = structuredClone(dataContoh);
+    for (const b of d.bab) for (const x of b.blok) delete x.alt;
+    fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(d));
+    const { dokumen } = kompilasi(dir, compiler);
+    fs.rmSync(dir, { recursive: true });
+    assert.ok(compiler.pdf(dokumen, { pdfStandard: 'ua-1' }).length > 1000);
   });
 });

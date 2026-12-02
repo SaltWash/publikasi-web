@@ -19,8 +19,10 @@ export function EditorGambar({ gambar, onUbah, nonaktif }: { gambar: BlokGambar;
       </div>
       <div>
         <Isian label="Judul gambar" nilai={gambar.judul} nonaktif={nonaktif} onUbah={(v) => set({ judul: v })} wajib
-          petunjuk="Apa, di mana, kapan; tanpa titik di akhir. Dicetak di bawah gambar dengan nomor Gambar x.y."
+          petunjuk="Apa, di mana, kapan; tanpa titik di akhir. Ditampilkan di bawah gambar dengan nomor Gambar x.y."
           periksa={(v) => (!v.trim() ? 'Judul gambar wajib diisi' : /\.\s*$/.test(v) ? 'Hapus titik di akhir judul' : null)} />
+        <Isian label="Teks alternatif" multibaris nilai={gambar.alt} nonaktif={nonaktif} onUbah={(v) => set({ alt: v || undefined })}
+          petunjuk="Jelaskan isi gambar untuk pembaca layar (PDF dapat diakses), mis. temuan utama peta atau infografis. Bila kosong, dipakai judul." />
         <Pilihan label="Lebar" nilai={gambar.lebar ?? 'penuh'} nonaktif={nonaktif} onUbah={(v) => set({ lebar: v })}
           opsi={[['penuh', 'Penuh'], ['tiga-perempat', 'Tiga perempat'], ['setengah', 'Setengah']]} />
         <Isian label="Catatan (satu per baris)" multibaris nonaktif={nonaktif}

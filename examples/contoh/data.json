@@ -36,7 +36,6 @@
     "penyusunNaskah": "Badan Pusat Statistik Kabupaten Contoh",
     "penyunting": "Badan Pusat Statistik Kabupaten Contoh",
     "pembuatKover": "Badan Pusat Statistik Kabupaten Contoh",
-    "dicetakOleh": "Badan Pusat Statistik Kabupaten Contoh",
     "sumberIlustrasi": "Badan Pusat Statistik Kabupaten Contoh"
   },
   "tim": [
@@ -129,6 +128,7 @@
           "tipe": "gambar",
           "judul": "Jumlah Penduduk Kabupaten Contoh (jiwa), 2020–2024",
           "berkas": "aset/gbr-penduduk.svg",
+          "alt": "Grafik batang jumlah penduduk 2020–2024 yang naik bertahap dari sekitar 412 ribu menjadi 432 ribu jiwa.",
           "lebar": "tiga-perempat",
           "sumber": "Badan Pusat Statistik Kabupaten Contoh, Proyeksi Penduduk (data fiktif)"
         },
@@ -1545,6 +1545,7 @@
           "tipe": "gambar",
           "judul": "Laju Pertumbuhan Ekonomi Kabupaten Contoh dan Provinsi Contoh (persen), 2020–2024",
           "berkas": "aset/gbr-pertumbuhan.svg",
+          "alt": "Grafik garis laju pertumbuhan ekonomi kabupaten dan provinsi: minus sekitar 2 persen pada 2020, lalu naik ke sekitar 5 persen sejak 2022.",
           "lebar": "tiga-perempat",
           "sumber": "Badan Pusat Statistik Kabupaten Contoh, Produk Domestik Regional Bruto (data fiktif)"
         },

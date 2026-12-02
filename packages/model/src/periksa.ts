@@ -1,7 +1,8 @@
 // Validator pedoman (dasar). Memeriksa data konten sebelum ekspor PDF final.
 // Temuan "wajib" adalah penyimpangan dari ketentuan wajib Pedoman 2023;
 // "saran" adalah saran penyajian. Ekspor final tetap boleh setelah konfirmasi.
-import type { Blok, Gaya, Publikasi } from './schema.ts';
+import type { Blok, Gaya, Publikasi, Teks } from './schema.ts';
+import { ISTILAH_ASING, istilahAsingTegak, kalimatPanjang, polaGaya, salahKapital } from './gaya-bahasa.ts';
 
 export interface Temuan {
   kode: string;
@@ -100,10 +101,34 @@ export function periksa(p: Publikasi): Temuan[] {
   if (!p.tim.some((r) => /pengarah/i.test(r.peran))) tambah({ kode: 'tim-pengarah', tingkat: 'wajib', lokasi: 'Tim Penyusun', pesan: 'Peran Pengarah belum dicantumkan', rujukan: 'Pedoman §4.2.6 hlm. 78' });
   if (p.kataPengantar.paragraf.every((x) => teksPolos(x).trim() === '')) tambah({ kode: 'pengantar-kosong', tingkat: 'wajib', lokasi: 'Kata Pengantar', pesan: 'Kata pengantar belum diisi' });
 
+  // --- Gaya penulisan (saran) -------------------------------------------------
+  const RUJUKAN_GAYA = 'Pedoman hlm. 102–103';
+  const periksaTeks = (t: Teks, lokasi: string) => {
+    const s = teksPolos(t);
+    for (const k of kalimatPanjang(s)) {
+      tambah({ kode: 'kalimat-panjang', tingkat: 'saran', lokasi, pesan: `Kalimat ${k.split(/\s+/).length} kata (lebih dari ±4 baris); pecah menjadi beberapa kalimat: "${k.slice(0, 70)}…"`, rujukan: RUJUKAN_GAYA });
+    }
+    for (const x of polaGaya(s)) tambah({ kode: x.kode, tingkat: 'saran', lokasi, pesan: `${x.pesan}: "${x.kutipan}"`, rujukan: RUJUKAN_GAYA });
+    for (const a of istilahAsingTegak(t)) {
+      tambah({ kode: 'istilah-asing', tingkat: 'saran', lokasi, pesan: `Istilah asing "${a}" tidak dicetak miring; gunakan padanan "${ISTILAH_ASING[a]}" atau miringkan`, rujukan: 'Pedoman hlm. 14–15' });
+    }
+  };
+  const periksaJudul = (judul: string, lokasi: string) => {
+    const salah = salahKapital(judul);
+    if (salah.length) tambah({ kode: 'judul-kapital', tingkat: 'saran', lokasi, pesan: `Kapital awal kata kecuali kata tugas; periksa: ${salah.map((x) => `"${x}"`).join(', ')}`, rujukan: 'Pedoman §4.4.1' });
+  };
+  p.kataPengantar.paragraf.forEach((x, i) => periksaTeks(x, `Kata Pengantar › paragraf ${i + 1}`));
+
   // --- Isi -------------------------------------------------------------------
+  const SIMBOL = new Set(['...', '–', '-', '~0', 'NA', 'e', 'r', '*', '**', '***']);
+  let pakaiSimbol = false;
+  const judulTabel = new Map<string, string>();
   const periksaBlok = (bs: Blok[] | undefined, lokasiInduk: string) => {
     let t = 0, g = 0;
     for (const b of bs ?? []) {
+      if (b.tipe === 'paragraf') periksaTeks(b.teks, lokasiInduk);
+      else if (b.tipe === 'daftar') b.butir.forEach((x) => periksaTeks(x, lokasiInduk));
+      else if (b.tipe === 'sorotan') b.teks.forEach((x) => periksaTeks(x, `${lokasiInduk} › sorotan`));
       if (b.tipe === 'tabel') {
         t++;
         const lok = `${lokasiInduk} › Tabel ${t}`;
@@ -113,35 +138,60 @@ export function periksa(p: Publikasi): Temuan[] {
         b.baris.forEach((r, i) => {
           if (r.nilai.length !== nKol) tambah({ kode: 'tabel-kolom', tingkat: 'wajib', lokasi: `${lok} › baris ${i + 1}`, pesan: `Baris berisi ${r.nilai.length} nilai, kepala tabel memiliki ${nKol} kolom data` });
         });
-        if (/\b(Tahun|Bulan)\b/.test(b.judul)) tambah({ kode: 'judul-label-waktu', tingkat: 'saran', lokasi: lok, pesan: 'Hindari kata "Tahun/Bulan" sebagai label waktu pada judul tabel', rujukan: 'Pedoman §4.4.1' });
+        if (/(,\s*|\b)(Tahun|Bulan)\s+(\d{4}|Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)\b/.test(b.judul)) tambah({ kode: 'judul-label-waktu', tingkat: 'saran', lokasi: lok, pesan: 'Hindari kata "Tahun/Bulan" sebagai label waktu pada judul tabel', rujukan: 'Pedoman §4.4.1' });
+        periksaJudul(b.judul, lok);
+        if (b.baris.some((r) => r.nilai.some((v) => typeof v === 'string' && SIMBOL.has(v.trim())))) pakaiSimbol = true;
+        const kunciJudul = b.judul.trim().toLowerCase();
+        if (kunciJudul && judulTabel.has(kunciJudul)) tambah({ kode: 'judul-ganda', tingkat: 'saran', lokasi: lok, pesan: `Judul sama dengan ${judulTabel.get(kunciJudul)}; bedakan apa, di mana, atau kapan` });
+        else judulTabel.set(kunciJudul, lok);
       } else if (b.tipe === 'gambar') {
         g++;
         const lok = `${lokasiInduk} › Gambar ${g}`;
         if (/\.\s*$/.test(b.judul)) tambah({ kode: 'judul-titik', tingkat: 'wajib', lokasi: lok, pesan: 'Judul gambar tidak diakhiri titik', rujukan: 'Pedoman §4.4.3' });
+        periksaJudul(b.judul, lok);
+        if (!b.alt?.trim()) tambah({ kode: 'teks-alternatif', tingkat: 'saran', lokasi: lok, pesan: 'Teks alternatif kosong; pembaca layar hanya mendapat judul. Jelaskan isi gambar (temuan utama peta/infografis)' });
       } else if (b.tipe === 'grafik') {
         g++;
         const lok = `${lokasiInduk} › Gambar ${g} (grafik)`;
         if (!b.judul.trim()) tambah({ kode: 'grafik-judul', tingkat: 'wajib', lokasi: lok, pesan: 'Grafik belum berjudul' });
         if (/\.\s*$/.test(b.judul)) tambah({ kode: 'judul-titik', tingkat: 'wajib', lokasi: lok, pesan: 'Judul gambar tidak diakhiri titik', rujukan: 'Pedoman §4.4.3' });
+        if (b.judul.trim()) periksaJudul(b.judul, lok);
         b.seri.forEach((sr) => {
           if (sr.nilai.length !== b.kategori.length) tambah({ kode: 'grafik-seri', tingkat: 'wajib', lokasi: `${lok} › ${sr.nama}`, pesan: `Seri berisi ${sr.nilai.length} nilai, kategori ${b.kategori.length}` });
         });
         if (!b.sumber?.trim()) tambah({ kode: 'grafik-sumber', tingkat: 'saran', lokasi: lok, pesan: 'Cantumkan sumber bila grafik disusun dari data publikasi lain atau beberapa sumber', rujukan: 'Pedoman §4.4.3 hlm. 98–99' });
-        if (b.seri.length > 4) tambah({ kode: 'grafik-seri-banyak', tingkat: 'saran', lokasi: lok, pesan: 'Batasi jumlah seri agar tetap terbaca, terutama untuk cetak hitam putih', rujukan: 'Pedoman Gbr. 41' });
-      } else if (b.tipe === 'paragraf') {
-        if (PENANDA.test(teksPolos(b.teks))) tambah({ kode: 'isian-kosong', tingkat: 'wajib', lokasi: lokasiInduk, pesan: `Isian belum dilengkapi: "${teksPolos(b.teks).slice(0, 60)}"` });
+        if (b.seri.length > 4) tambah({ kode: 'grafik-seri-banyak', tingkat: 'saran', lokasi: lok, pesan: 'Batasi jumlah seri agar tetap terbaca, termasuk oleh pembaca buta warna', rujukan: 'Pedoman Gbr. 41' });
       }
+      if (b.tipe === 'paragraf' && PENANDA.test(teksPolos(b.teks))) tambah({ kode: 'isian-kosong', tingkat: 'wajib', lokasi: lokasiInduk, pesan: `Isian belum dilengkapi: "${teksPolos(b.teks).slice(0, 60)}"` });
     }
   };
   if (p.bab.length === 0) tambah({ kode: 'bab-kosong', tingkat: 'wajib', lokasi: 'Isi', pesan: 'Publikasi belum memiliki bab' });
-  p.bab.forEach((b, i) => periksaBlok(b.blok, `Bab ${i + 1} (${b.judul})`));
+  p.bab.forEach((b, i) => {
+    periksaBlok(b.blok, `Bab ${i + 1} (${b.judul})`);
+    // Judul bab dipakai sebagai running title di halaman ganjil.
+    if (b.judul.length > 55) tambah({ kode: 'running-title', tingkat: 'saran', lokasi: `Bab ${i + 1}`, pesan: `Judul bab ${b.judul.length} karakter; terlalu panjang untuk running title, pertimbangkan judul yang lebih ringkas` });
+  });
+  p.penutup?.lampiran?.forEach((l, i) => periksaBlok(l.blok, `Lampiran ${i + 1}`));
+  if (pakaiSimbol && !p.penjelasanUmum) tambah({ kode: 'penjelasan-umum', tingkat: 'saran', lokasi: 'Bagian awal', pesan: 'Tabel memakai simbol baku (..., –, NA, *, dll.); aktifkan Penjelasan Umum agar artinya dijelaskan', rujukan: 'Pedoman §4.4.2' });
 
   // --- Penutup -------------------------------------------------------------
   // Pedoman hlm. 43 dan Suplemen hlm. 77 menyebut indeks opsional, §4.5 hlm. 104 menyebut wajib.
   if (!p.penutup?.indeks?.length) tambah({ kode: 'indeks', tingkat: 'saran', lokasi: 'Penutup', pesan: 'Belum ada istilah indeks. §4.5 menyebut indeks wajib, sedangkan ringkasan hlm. 43 dan Suplemen hlm. 77 menyebut opsional', rujukan: 'Pedoman §4.5 hlm. 104' });
   if (!p.penutup?.daftarPustaka?.length) tambah({ kode: 'pustaka', tingkat: 'saran', lokasi: 'Penutup', pesan: 'Daftar pustaka wajib untuk buku hasil kegiatan atau kajian statistik', rujukan: 'Pedoman §4.5' });
 
-  return hasil;
+  // Batasi temuan saran per kode agar daftar tetap terbaca.
+  const hitung = new Map<string, number>();
+  const ringkas: Temuan[] = [];
+  for (const t of hasil) {
+    const n = (hitung.get(t.kode) ?? 0) + 1;
+    hitung.set(t.kode, n);
+    if (t.tingkat === 'wajib' || n <= 15) ringkas.push(t);
+  }
+  for (const [kode, n] of hitung) {
+    const contoh = hasil.find((t) => t.kode === kode)!;
+    if (contoh.tingkat === 'saran' && n > 15) ringkas.push({ kode, tingkat: 'saran', lokasi: 'Ringkasan', pesan: `${n - 15} temuan "${kode}" lainnya tidak ditampilkan` });
+  }
+  return ringkas;
 }
 
 /** Temuan yang hanya bisa diketahui dari hasil tata letak. */

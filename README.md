@@ -2,12 +2,20 @@
 
 Aplikasi web untuk menyusun publikasi BPS sesuai **Pedoman Pembuatan Publikasi BPS 2023**.
 Pengguna hanya mengisi konten; ukuran kertas, margin, penomoran halaman, urutan bagian,
-dan aturan wajib lainnya diterapkan otomatis oleh template Typst.
+dan aturan wajib lainnya diterapkan otomatis oleh template Typst. Publikasi diterbitkan
+sebagai **PDF diseminasi** (tidak dicetak), dengan susunan halaman yang sama seperti buku
+cetak sesuai Suplemen hlm. 89–91: balik kover dan halaman pengisi tetap ada.
 
 ## Status
 
 - **Tahap 1 (selesai):** template buku Typst dan uji paginasi.
 - **Tahap 2 (selesai):** API (`apps/api`) untuk login, proyek, anggota dan peran, bab dengan kunci, aset, revisi, dan ekspor PDF.
+- **Tahap 5 (selesai):**
+  - PDF final memenuhi PDF/UA-1 (bertag, dapat diakses): gambar memiliki teks alternatif, metadata dilengkapi.
+  - Ukuran berkas dilaporkan, dan gambar beresolusi berlebih dapat diperkecil ke 220 ppi.
+  - Validator lengkap, termasuk saran gaya bahasa.
+  - Folio dapat ditempatkan di margin luar.
+  - Perbaikan aksesibilitas dan kinerja editor.
 - **Tahap 4 (selesai):** grafik dari data, indeks subjek otomatis, barcode ISBN/ISSN, dan panduan desain kover.
 - **Tahap 3 (selesai):** editor web (`apps/web`) dengan formulir, editor bab berbasis blok, tabel dengan tempel dari Excel, unggah gambar/kover/pembatas, pratinjau per bentang, serta ekspor PDF draf dan final.
 
@@ -27,7 +35,7 @@ npm run contoh      # buat data contoh lalu render ke out/contoh.pdf
 npm run api         # API di http://localhost:8787 (PGlite di apps/api/data)
 npm run web         # editor di http://localhost:5173 (proksi /api ke 8787)
 npm run build       # build web; setelah itu `npm run api` juga menyajikan editor
-npm test            # uji paginasi template + uji end-to-end API
+npm test            # uji template, barcode, validator, dan end-to-end API
 npm run cek         # pemeriksaan tipe TypeScript
 npm run e2e         # uji end-to-end editor di Chromium headless (sekali: npx playwright install chromium)
 ```
@@ -90,3 +98,21 @@ timpa berkas di folder tersebut. Logo kegiatan (sensus, HUT RI) tidak disertakan
 Nama BPS memakai Arial Bold Italic. Arial tidak disertakan karena lisensinya; bila
 terpasang di sistem, Arial dimuat otomatis, dan bila tidak dipakai Liberation Sans
 yang metriknya identik.
+
+## Pemeriksaan pedoman
+
+Temuan **wajib** adalah penyimpangan dari ketentuan wajib Pedoman 2023. Contohnya:
+- isian yang belum diganti
+- format atau digit pemeriksa katalog, nomor publikasi, ISSN, dan ISBN
+- tabel tanpa sumber
+- judul tabel atau gambar yang diakhiri titik
+- jumlah halaman romawi yang melebihi Arab
+
+Temuan **saran** menyangkut penyajian. Contohnya:
+- kapitalisasi judul (kata tugas ditulis kecil; istilah baku BPS seperti "ke Atas" dan "Atas Dasar Harga Berlaku" dikecualikan)
+- kalimat yang lebih dari ±4 baris
+- istilah asing yang tidak dimiringkan, disertai padanannya
+- teks alternatif gambar yang kosong
+- simbol baku yang dipakai tanpa Penjelasan Umum
+- judul bab yang terlalu panjang untuk running title
+- pola tulisan yang "berbunyi mesin", seperti kontras "bukan hanya …, tetapi …", frasa klise, dan penegasan subjektif. Pola ini diadaptasi dari Humanizer / Wikipedia "Signs of AI writing".

@@ -246,6 +246,22 @@ describe('aset', () => {
     assert.ok(r.isi.pemeriksaan.some((c: any) => c.tingkat === 'wajib' && c.pesan.includes('Rasio')));
   });
 
+  test('gambar beresolusi berlebihan dapat diperkecil ke kebutuhan layar', async () => {
+    const { Jimp } = await import('jimp');
+    const besar = await new Jimp({ width: 3600, height: 2400, color: 0x3366ccff }).getBuffer('image/png');
+    const r = await unggah(penulis, 'foto-besar.png', besar, 'gambar');
+    assert.equal(r.status, 201);
+    assert.ok(r.isi.pemeriksaan.some((c: any) => /melebihi kebutuhan/.test(c.pesan)), JSON.stringify(r.isi.pemeriksaan));
+    const k = await penulis.post(`/api/proyek/${proyekId}/aset/${r.isi.aset.id}/perkecil`, { penggunaan: 'gambar' });
+    assert.equal(k.status, 201, JSON.stringify(k.isi));
+    // A4: bidang teks ±16 cm pada 220 ppi → 1.381 px.
+    assert.equal(k.isi.aset.lebar, Math.ceil(((21 * 0.76) / 2.54) * 220));
+    assert.equal(k.isi.aset.tinggi, Math.round((k.isi.aset.lebar * 2400) / 3600));
+    assert.match(k.isi.aset.namaAsli, /diperkecil/);
+    // Sudah sesuai → ditolak; SVG tidak bisa diperkecil.
+    assert.equal((await penulis.post(`/api/proyek/${proyekId}/aset/${k.isi.aset.id}/perkecil`, { penggunaan: 'gambar' })).status, 422);
+  });
+
   test('berkas disajikan dengan header aman', async () => {
     const id = pembatas.slice(5, -4);
     const r = await penulis.get(`/api/proyek/${proyekId}/aset/${id}/berkas`);
@@ -283,6 +299,8 @@ describe('ekspor PDF', () => {
     assert.ok(kode.includes('isian-kosong') && kode.includes('kover-depan'), kode.join(','));
     const b = await penulis.post(`/api/proyek/${proyekId}/pdf`, { mode: 'final', konfirmasi: true });
     assert.equal(b.status, 200);
+    assert.equal(b.header.get('x-standar-pdf'), 'ua-1');
+    assert.equal(Number(b.header.get('x-ukuran-berkas')), b.isi.length);
     assert.equal(b.isi.subarray(0, 5).toString(), '%PDF-');
   });
 

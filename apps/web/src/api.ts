@@ -45,6 +45,26 @@ export interface Aset {
 export interface CatatanPeriksa { tingkat: 'wajib' | 'saran'; pesan: string }
 export interface Temuan { kode: string; tingkat: 'wajib' | 'saran'; lokasi: string; pesan: string; rujukan?: string }
 
+/** POST yang mengembalikan berkas beserta header respons (mis. ukuran dan standar PDF). */
+export async function postBerkas(jalur: string, badan: unknown): Promise<{ blob: Blob; header: Headers }> {
+  const res = await fetch('/api' + jalur, {
+    method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(badan),
+  });
+  if (!res.ok) {
+    let isi: any = {};
+    try { isi = await res.json(); } catch { /* bukan JSON */ }
+    if (res.status === 401) window.dispatchEvent(new CustomEvent('sesi-berakhir'));
+    throw new GalatApi(res.status, isi.galat ?? `Permintaan gagal (${res.status})`, isi);
+  }
+  return { blob: await res.blob(), header: res.headers };
+}
+
+/** Ukuran berkas yang mudah dibaca: 820 KB, 1,4 MB. */
+export function ukuranBerkas(b: number) {
+  if (b < 1024 * 1024) return `${Math.max(1, Math.round(b / 1024))} KB`;
+  return `${(b / 1024 / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 })} MB`;
+}
+
 export const urlAset = (proyekId: string, a: { id: string }) => `/api/proyek/${proyekId}/aset/${a.id}/berkas`;
 
 /** Unduh blob sebagai berkas. */
