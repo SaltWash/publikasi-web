@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { AntreanRender } from '@publikasi-bps/render/antrean';
 import { bukaDb, type Db } from '../src/db.ts';
 import { buatAplikasi } from '../src/app.ts';
+import { KANTOR_KETAPANG } from '@publikasi-bps/model';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SANDI = 'sandi-rahasia-123';
@@ -59,7 +60,7 @@ before(async () => {
   db = await bukaDb();
   perender = new AntreanRender();
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'api-bps-'));
-  app = buatAplikasi({ db, dataDir, perender, produksi: false, pendaftaranTerbuka: false, percayaiProxy: false });
+  app = buatAplikasi({ db, dataDir, kantor: KANTOR_KETAPANG, perender, produksi: false, pendaftaranTerbuka: false, percayaiProxy: false });
 });
 after(async () => {
   await perender.tutup();
@@ -368,6 +369,60 @@ describe('ekspor PDF', () => {
 
   test('ekspor ditolak bila versi berbeda dari yang dilihat', async () => {
     assert.equal((await penulis.post(`/api/proyek/${proyekId}/pdf`, { mode: 'draf', versi: 1 })).status, 409);
+  });
+});
+
+describe('seri dan duplikasi', () => {
+  test('profil kantor dan daftar seri', async () => {
+    const r = await penulis.get('/api/proyek/~/seri');
+    assert.equal(r.status, 200);
+    assert.equal(r.isi.kantor.kodeUnit, '61060');
+    assert.ok(r.isi.seri.some((s: any) => s.id === 'dalam-angka-kecamatan'));
+  });
+
+  test('membuat publikasi dari seri Kecamatan Dalam Angka', async () => {
+    const r = await penulis.post('/api/proyek', { seri: 'dalam-angka-kecamatan', tahunTerbit: 2026, kecamatan: 'Delta Pawan', kodeKecamatan: '6106071' });
+    assert.equal(r.status, 201, JSON.stringify(r.isi));
+    assert.equal(r.isi.data.meta.judulLengkap, 'Kecamatan Delta Pawan Dalam Angka 2026');
+    assert.equal(r.isi.data.meta.katalog, '1102001.6106071');
+    assert.equal(r.isi.data.meta.penerbit.surel, 'bps6106@bps.go.id');
+    assert.equal((await penulis.post('/api/proyek', { seri: 'dalam-angka-kecamatan', tahunTerbit: 2026, kodeKecamatan: '61060' })).status, 422);
+    assert.equal((await penulis.post('/api/proyek', { seri: 'tidak-ada', tahunTerbit: 2026 })).status, 422);
+    const p = (await penulis.get(`/api/proyek/${r.isi.id}/periksa`)).isi.temuan.map((t: any) => t.kode);
+    assert.ok(!p.includes('kode-wilayah-katalog') && !p.includes('kode-unit'), p.join(','));
+  });
+
+  test('duplikasi: aset disalin dengan id baru, angka dikosongkan, asal tidak berubah', async () => {
+    const asal = (await penulis.get(`/api/proyek/${proyekId}`)).isi;
+    assert.equal((await luar.post(`/api/proyek/${proyekId}/duplikat`, {})).status, 404);
+    const r = await penulis.post(`/api/proyek/${proyekId}/duplikat`, {
+      kosongkanAngka: true,
+      ubah: { wilayah: 'Kecamatan Delta Pawan', tahunTerbit: asal.data.meta.tahunTerbit + 1, tahunJudul: '2026', katalog: '1102001.6106071' },
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.isi));
+    assert.ok(r.isi.asetDisalin >= 1);
+    const baru = (await penulis.get(`/api/proyek/${r.isi.id}`)).isi;
+    assert.equal(baru.peran, 'pemilik');
+    assert.equal(baru.data.meta.wilayah, 'Kecamatan Delta Pawan');
+    assert.match(baru.data.meta.nomorPublikasi, /^61060\.\d{2}\[Nomor urut\]$/);
+    assert.match(baru.data.kataPengantar.bulanTahun, /^\[Bulan\] /);
+    // Pembatas menunjuk aset baru yang benar-benar ada di proyek salinan.
+    const babAsal = asal.data.bab.find((b: any) => b.pembatas);
+    const babBaru = baru.data.bab.find((b: any) => b.id === babAsal.id);
+    assert.notEqual(babBaru.pembatas, babAsal.pembatas);
+    const asetBaru = (await penulis.get(`/api/proyek/${r.isi.id}/aset`)).isi.aset;
+    assert.ok(asetBaru.some((a: any) => a.jalur === babBaru.pembatas));
+    const berkas = await penulis.get(`/api/proyek/${r.isi.id}/aset/${babBaru.pembatas.slice(5, -4)}/berkas`);
+    assert.equal(berkas.status, 200);
+    // Angka grafik dikosongkan; di asal tetap.
+    const grafikBaru = babBaru.blok.find((b: any) => b.tipe === 'grafik');
+    assert.ok(grafikBaru.seri.every((s: any) => s.nilai.every((v: any) => v === null)));
+    const grafikAsal = asal.data.bab.find((b: any) => b.id === babAsal.id).blok.find((b: any) => b.tipe === 'grafik');
+    assert.equal(grafikAsal.seri[0].nilai[0], 1.5);
+    const rev = (await penulis.get(`/api/proyek/${r.isi.id}/revisi`)).isi.revisi;
+    assert.match(rev[0].ringkasan, /^Disalin dari/);
+    // Hapus salinan agar uji berikutnya tetap bersih.
+    assert.equal((await penulis.del(`/api/proyek/${r.isi.id}`)).status, 200);
   });
 });
 

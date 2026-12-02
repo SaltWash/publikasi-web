@@ -49,16 +49,21 @@ test('admin pertama mendaftar dan membuat publikasi', async ({ browser }) => {
 
   await admin.getByRole('button', { name: '+ Publikasi baru' }).click();
   const d = admin.getByRole('dialog', { name: 'Publikasi baru' });
-  await d.getByLabel('Judul inti').fill('Statistik Daerah');
-  await d.getByLabel(/^Wilayah/).fill('Kabupaten Contoh');
-  await d.getByLabel('Tahun judul').fill('2025');
-  await d.getByLabel(/^Penerbit/).fill('Badan Pusat Statistik Kabupaten Contoh');
-  await d.getByLabel(/^Kota penerbit/).fill('Contoh');
+  // Seri publikasi: judul, katalog, dan penerbit terisi dari profil BPS Kabupaten Ketapang.
+  await d.getByLabel('Seri publikasi').selectOption('statistik-daerah');
+  await d.getByLabel('Tahun terbit').fill('2025');
+  await expect(d.getByRole('status')).toContainText('Statistik Daerah Kabupaten Ketapang 2025');
+  await expect(d.getByRole('status')).toContainText('Katalog 1101002.6106');
+  await d.getByLabel('Seri publikasi').selectOption('dalam-angka-kecamatan');
+  await d.getByLabel('Nama kecamatan').fill('Delta Pawan');
+  await d.getByLabel(/^Kode kecamatan/).fill('6106071');
+  await expect(d.getByRole('status')).toContainText('Kecamatan Delta Pawan Dalam Angka 2025');
+  await d.getByLabel('Seri publikasi').selectOption('statistik-daerah');
   await d.getByRole('button', { name: 'Buat' }).click();
 
   await expect(admin).toHaveURL(/#\/proyek\/[0-9a-f-]+/);
   proyekId = /proyek\/([0-9a-f-]+)/.exec(admin.url())![1]!;
-  await expect(admin.locator('.judul-bilah')).toHaveText('Statistik Daerah Kabupaten Contoh 2025');
+  await expect(admin.locator('.judul-bilah')).toHaveText('Statistik Daerah Kabupaten Ketapang 2025');
 });
 
 test('formulir memvalidasi saat ditinggalkan dan menyimpan otomatis', async () => {
@@ -274,8 +279,28 @@ test('ekspor PDF final: temuan wajib ditampilkan, lalu tetap bisa diekspor', asy
     admin.waitForEvent('download'),
     d.getByRole('button', { name: 'Tetap ekspor PDF final' }).click(),
   ]);
-  expect(unduhan.suggestedFilename()).toBe('Statistik Daerah Kabupaten Contoh 2025.pdf');
+  expect(unduhan.suggestedFilename()).toBe('Statistik Daerah Kabupaten Ketapang 2025.pdf');
   const isi = fs.readFileSync((await unduhan.path())!);
   expect(isi.subarray(0, 5).toString()).toBe('%PDF-');
   await expect(d).toBeHidden();
+});
+
+test('duplikasi: edisi tahun berikutnya dengan aset dan tanpa angka', async () => {
+  await admin.goto('/');
+  await admin.getByRole('button', { name: 'Duplikasi Statistik Daerah Kabupaten Ketapang 2025' }).click();
+  const d = admin.getByRole('dialog', { name: 'Duplikasi publikasi' });
+  await d.getByRole('button', { name: 'Edisi tahun berikutnya (+1)' }).click();
+  await expect(d.getByLabel('Judul lengkap')).toHaveValue('Statistik Daerah Kabupaten Ketapang 2026');
+  await expect(d.getByLabel('Tahun terbit')).toHaveValue('2026');
+  await d.getByRole('button', { name: 'Duplikasi', exact: true }).click();
+  await expect(admin.locator('.judul-bilah')).toHaveText('Statistik Daerah Kabupaten Ketapang 2026');
+  const salinan = /proyek\/([0-9a-f-]+)/.exec(admin.url())![1]!;
+  expect(salinan).not.toBe(proyekId);
+  const data = (await (await admin.request.get(`/api/proyek/${salinan}`)).json()).data;
+  const tabel = data.bab.flatMap((b: any) => b.blok).find((b: any) => b.tipe === 'tabel');
+  expect(tabel.baris.every((r: any) => r.nilai.every((v: any) => v === null))).toBe(true);
+  expect(data.bab.find((b: any) => b.pembatas)).toBeTruthy();
+  await admin.goto('/');
+  await expect(admin.getByRole('link', { name: /Statistik Daerah Kabupaten Ketapang 2026/ })).toBeVisible();
+  await expect(admin.getByRole('link', { name: /Statistik Daerah Kabupaten Ketapang 2025/ })).toBeVisible();
 });

@@ -111,7 +111,8 @@ input[type="color"] { padding: 2px; width: 64px; }
 .kolom-sandi button { font-size: 13px; white-space: nowrap; }
 .kartu-masuk label { display: flex; flex-direction: column; gap: var(--jarak-1); font-size: 14px; font-weight: 500; }
 
-.bilah-atas { display: flex; align-items: center; gap: var(--jarak-2); padding: 0 var(--jarak-4); height: 52px; background: var(--kertas); border-bottom: 1px solid var(--garis); min-width: 0; }
+.bilah-atas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jarak-2); padding: var(--jarak-2) var(--jarak-4); min-height: 52px; background: var(--kertas); border-bottom: 1px solid var(--garis); min-width: 0; }
+.bilah-atas button { white-space: nowrap; }
 .judul-bilah { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .status-simpan { font-size: 13px; color: var(--berhasil); white-space: nowrap; }
 .status-simpan.kotor { color: var(--saran); }
@@ -119,8 +120,10 @@ input[type="color"] { padding: 2px; width: 64px; }
 .isi-sempit { max-width: 880px; margin: 0 auto; padding: var(--jarak-6) var(--jarak-4); }
 .baris-judul { display: flex; justify-content: space-between; align-items: center; gap: var(--jarak-3); margin-bottom: var(--jarak-3); }
 .daftar-proyek { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--jarak-2); }
-.daftar-proyek li { background: var(--kertas); border: 1px solid var(--garis); border-radius: var(--r-2); padding: var(--jarak-4); cursor: pointer; transition: border-color var(--durasi); }
+.daftar-proyek li { display: flex; align-items: center; gap: var(--jarak-3); background: var(--kertas); border: 1px solid var(--garis); border-radius: var(--r-2); padding: var(--jarak-3) var(--jarak-4); transition: border-color var(--durasi); }
 @media (hover: hover) { .daftar-proyek li:hover { border-color: var(--aksen); } }
+.tautan-proyek { flex: 1; min-width: 0; display: flex; flex-direction: column; color: inherit; text-decoration: none; padding: var(--jarak-1) 0; }
+.pratinjau-seri { display: flex; flex-direction: column; gap: 2px; margin: 0; }
 .judul-proyek { font-weight: 600; }
 .daftar-sederhana { padding-left: var(--jarak-4); }
 

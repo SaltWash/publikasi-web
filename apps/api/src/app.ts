@@ -4,6 +4,7 @@ import { ruteAuth, rutePengguna } from './auth.ts';
 import { ruteProyek } from './proyek.ts';
 import { ruteAset } from './aset.ts';
 import { ruteRender } from './render.ts';
+import { ruteDuplikat } from './duplikat.ts';
 
 export function buatAplikasi(k: Konteks) {
   const app = new Hono<Env>();
@@ -27,6 +28,7 @@ export function buatAplikasi(k: Konteks) {
   app.route('/api/proyek', ruteProyek(k));
   app.route('/api/proyek', ruteAset(k));
   app.route('/api/proyek', ruteRender(k));
+  app.route('/api/proyek', ruteDuplikat(k));
 
   app.notFound((c) => c.json({ galat: 'Tidak ditemukan' }, 404));
   app.onError((e, c) => {

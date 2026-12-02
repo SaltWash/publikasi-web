@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  galatIsbn, galatIssn, istilahAsingTegak, kalimat, kalimatPanjang, periksa, polaGaya, publikasiBaru, salahKapital,
+  galatIsbn, galatIssn, istilahAsingTegak, KANTOR_KETAPANG, metadataSeri, kalimat, kalimatPanjang, periksa, polaGaya, publikasiBaru, salahKapital,
   type Publikasi,
 } from '../src/index.ts';
 
@@ -88,5 +88,48 @@ describe('periksa publikasi', () => {
     const t = periksa(p).filter((x) => x.kode === 'istilah-asing');
     assert.equal(t.length, 16);
     assert.match(t.at(-1)!.pesan, /5 temuan/);
+  });
+});
+
+describe('seri publikasi dan profil kantor', () => {
+  // Pola judul dan nomor dicocokkan dengan publikasi BPS Kabupaten Ketapang di situs resmi.
+  const K = KANTOR_KETAPANG;
+  const ms = metadataSeri;
+  const judulDari = (m: any) => m.judulLengkap ?? [m.judul, m.wilayah, m.tahunJudul].join(' ');
+  test('Kabupaten Ketapang Dalam Angka: wilayah di depan, katalog 1102001.6106, ISSN seri', () => {
+    const m = ms({ seri: 'dalam-angka-kabupaten', tahunTerbit: 2026 }, K);
+    assert.equal(judulDari(m), 'Kabupaten Ketapang Dalam Angka 2026');
+    assert.equal(m.katalog, '1102001.6106');
+    assert.equal(m.issn, '0215-4390');
+    assert.equal(m.nomorPublikasi, '61060.26[Nomor urut]');
+  });
+  test('Kecamatan Dalam Angka: kode kecamatan 7 digit', () => {
+    const m = ms({ seri: 'dalam-angka-kecamatan', tahunTerbit: 2026, kecamatan: 'Kecamatan Delta Pawan', kodeKecamatan: '6106071' }, K);
+    assert.equal(judulDari(m), 'Kecamatan Delta Pawan Dalam Angka 2026');
+    assert.equal(m.katalog, '1102001.6106071');
+  });
+  test('Statistik Daerah dan PDRB (rentang lima tahun, wilayah sebelum "Menurut")', () => {
+    assert.equal(judulDari(ms({ seri: 'statistik-daerah', tahunTerbit: 2025 }, K)), 'Statistik Daerah Kabupaten Ketapang 2025');
+    assert.equal(ms({ seri: 'statistik-daerah', tahunTerbit: 2025 }, K).katalog, '1101002.6106');
+    assert.equal(judulDari(ms({ seri: 'pdrb-lapangan-usaha', tahunTerbit: 2026 }, K)),
+      'Produk Domestik Regional Bruto Kabupaten Ketapang Menurut Lapangan Usaha 2021–2025');
+    assert.equal(ms({ seri: 'indikator-kesra', tahunTerbit: 2025 }, K).katalog, '[Katalog]');
+  });
+  test('validator: singkatan wilayah, kode unit, dan akhiran katalog', () => {
+    const p = publikasiBaru({ judul: 'Statistik Daerah', wilayah: 'Kab. Ketapang', tahunJudul: '2025', tahunTerbit: 2025, penerbit: K.penerbit.nama });
+    p.meta.katalog = '1101002.6104';
+    p.meta.nomorPublikasi = '61040.25001';
+    const kode = periksa(p, { kantor: K }).map((t) => t.kode);
+    assert.ok(kode.includes('singkatan-wilayah'));
+    assert.ok(kode.includes('kode-unit'));
+    p.meta.wilayah = 'Kabupaten Ketapang';
+    p.meta.nomorPublikasi = '61060.25001';
+    assert.ok(periksa(p, { kantor: K }).some((t) => t.kode === 'kode-wilayah-katalog'));
+    p.meta.katalog = '1101002.6106';
+    const k2 = periksa(p, { kantor: K }).map((t) => t.kode);
+    assert.ok(!k2.includes('kode-wilayah-katalog') && !k2.includes('kode-unit') && !k2.includes('singkatan-wilayah'));
+    // Judul Kecamatan Dalam Angka dengan akhiran kabupaten saja → saran.
+    p.meta.wilayah = 'Kecamatan Delta Pawan';
+    assert.ok(periksa(p, { kantor: K }).some((t) => t.kode === 'kode-wilayah-katalog'));
   });
 });

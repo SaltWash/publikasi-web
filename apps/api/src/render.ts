@@ -20,7 +20,7 @@ export function ruteRender(k: Konteks) {
     const id = c.req.param('id');
     await aksesProyek(k.db, id, c.var.pengguna, 'pembaca');
     const [p] = await k.db.query<{ data: Publikasi }>('select data from proyek where id = $1', [id]);
-    return c.json({ temuan: periksa(p!.data) });
+    return c.json({ temuan: periksa(p!.data, { kantor: k.kantor }) });
   });
 
   r.post('/:id/pdf', async (c) => {
@@ -39,7 +39,7 @@ export function ruteRender(k: Konteks) {
       throw new Galat(409, 'Konten sudah berubah sejak dimuat', { versi: p!.versi });
     }
 
-    let temuan = o.mode === 'final' ? periksa(p!.data) : [];
+    let temuan = o.mode === 'final' ? periksa(p!.data, { kantor: k.kantor }) : [];
     if (o.mode === 'final' && !o.konfirmasi && temuan.some((t) => t.tingkat === 'wajib')) {
       throw new Galat(409, 'Ada temuan wajib pedoman. Perbaiki, atau konfirmasi untuk tetap mengekspor.', { temuan });
     }

@@ -1,4 +1,5 @@
 import type { Db } from './db.ts';
+import type { ProfilKantor } from '@publikasi-bps/model';
 
 export interface Pengguna {
   id: string;
@@ -30,6 +31,8 @@ export interface Konteks {
   db: Db;
   /** Folder penyimpanan berkas aset unggahan. */
   dataDir: string;
+  /** Profil kantor penerbit (kode wilayah/unit, alamat) untuk seri dan validator. */
+  kantor: ProfilKantor;
   perender: Perender;
   /** Cookie Secure dan pesan galat ringkas. */
   produksi: boolean;

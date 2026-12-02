@@ -1,4 +1,4 @@
-import { VERSI_SKEMA, type Publikasi } from './schema.ts';
+import { VERSI_SKEMA, type Metadata, type Penerbit, type Publikasi } from './schema.ts';
 
 export interface OpsiPublikasiBaru {
   judul: string;
@@ -8,6 +8,10 @@ export interface OpsiPublikasiBaru {
   /** Nama penerbit, mis. "Badan Pusat Statistik Kabupaten Contoh". */
   penerbit: string;
   kotaPenerbit?: string;
+  /** Data penerbit lengkap dari profil kantor (alamat, kontak). */
+  penerbitLengkap?: Penerbit;
+  /** Isian metadata tambahan, mis. dari seri publikasi (katalog, judul lengkap). */
+  meta?: Partial<Metadata>;
 }
 
 /** Id pendek acak untuk bab. */
@@ -32,10 +36,11 @@ export function publikasiBaru(o: OpsiPublikasiBaru): Publikasi {
       katalog: '[Katalog]',
       nomorPublikasi: '[Nomor Publikasi]',
       tahunTerbit: o.tahunTerbit,
-      penerbit: { nama: o.penerbit, wilayah: wilayahPenerbit, kota, alamat: '[Alamat]' },
+      penerbit: o.penerbitLengkap ?? { nama: o.penerbit, wilayah: wilayahPenerbit, kota, alamat: '[Alamat]' },
       penyusunNaskah: o.penerbit,
       penyunting: o.penerbit,
       pembuatKover: o.penerbit,
+      ...Object.fromEntries(Object.entries(o.meta ?? {}).filter(([, v]) => v !== undefined)),
     },
     tim: [
       { peran: 'Pengarah', nama: ['[Nama]'] },

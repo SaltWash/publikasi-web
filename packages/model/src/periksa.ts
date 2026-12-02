@@ -2,6 +2,7 @@
 // Temuan "wajib" adalah penyimpangan dari ketentuan wajib Pedoman 2023;
 // "saran" adalah saran penyajian. Ekspor final tetap boleh setelah konfirmasi.
 import type { Blok, Gaya, Publikasi, Teks } from './schema.ts';
+import type { ProfilKantor } from './seri.ts';
 import { ISTILAH_ASING, istilahAsingTegak, kalimatPanjang, polaGaya, salahKapital } from './gaya-bahasa.ts';
 
 export interface Temuan {
@@ -55,7 +56,7 @@ export function galatIsbn(isbn: string): string | null {
   return cek === n[12] ? null : `Digit pemeriksa ISBN "${isbn}" tidak cocok (seharusnya ${cek}); periksa kembali nomornya`;
 }
 
-export function periksa(p: Publikasi): Temuan[] {
+export function periksa(p: Publikasi, opsi: { kantor?: ProfilKantor } = {}): Temuan[] {
   const hasil: Temuan[] = [];
   const tambah = (t: Temuan) => hasil.push(t);
   const m = p.meta;
@@ -90,6 +91,26 @@ export function periksa(p: Publikasi): Temuan[] {
   }
   if (m.sifat === 'eksternal' && m.periodisasi === 'rutin' && !m.issn) {
     tambah({ kode: 'issn-rutin', tingkat: 'saran', lokasi: 'Metadata › issn', pesan: 'Buku eksternal rutin didaftarkan ISSN (boleh rilis tanpa ISSN bila belum terbit)', rujukan: 'Pedoman §3.5 hlm. 33–38' });
+  }
+  // Tingkat wilayah ditulis lengkap (Kabupaten, Kecamatan, Provinsi), bukan singkatan (Pedoman hlm. 59–60).
+  for (const [kunci, nilai] of [['judul', m.judul], ['wilayah', m.wilayah], ['judulLengkap', m.judulLengkap], ['anakJudul', m.anakJudul]] as const) {
+    const s = /(^|\s)(Kab|Kec|Prov|Kel|Kepl?)(\.|\s)/.exec(nilai ?? '');
+    if (s) tambah({ kode: 'singkatan-wilayah', tingkat: 'wajib', lokasi: `Metadata › ${kunci}`, pesan: `Tulis tingkat wilayah lengkap, bukan singkatan "${s[2]}${s[3].trim()}" (mis. Kabupaten, Kecamatan, Provinsi)`, rujukan: 'Pedoman §4.2.1 hlm. 59–60' });
+  }
+  // Kecocokan nomor dengan kantor penerbit.
+  const k = opsi.kantor;
+  if (k) {
+    const np = /^(\d{5})\.\d{5}$/.exec(m.nomorPublikasi);
+    if (np && np[1] !== k.kodeUnit) tambah({ kode: 'kode-unit', tingkat: 'saran', lokasi: 'Metadata › nomorPublikasi', pesan: `Kode unit ${np[1]} berbeda dari kode unit penerbit ${k.kodeUnit} (${k.penerbit.nama}); pastikan unit penanggung jawabnya benar`, rujukan: 'Pedoman §3.3 hlm. 25–27' });
+    const kt = /^\d{7}\.(\d{2}|\d{4}|\d{7})$/.exec(m.katalog);
+    if (kt) {
+      const akhiran = kt[1]!;
+      if (m.wilayah === k.wilayah && akhiran !== k.kodeWilayah) {
+        tambah({ kode: 'kode-wilayah-katalog', tingkat: 'saran', lokasi: 'Metadata › katalog', pesan: `Akhiran katalog .${akhiran} tidak sama dengan kode ${k.wilayah} (${k.kodeWilayah})`, rujukan: 'Pedoman §3.2 hlm. 22–25' });
+      } else if (/^Kecamatan\b/.test(m.wilayah ?? '') && !(akhiran.length === 7 && akhiran.startsWith(k.kodeWilayah))) {
+        tambah({ kode: 'kode-wilayah-katalog', tingkat: 'saran', lokasi: 'Metadata › katalog', pesan: `Judul berwilayah kecamatan: akhiran katalog seharusnya kode kecamatan 7 digit berawalan ${k.kodeWilayah}`, rujukan: 'Pedoman §3.2 hlm. 22–25' });
+      }
+    }
   }
   if (/\btahun\b/i.test(m.tahunJudul)) tambah({ kode: 'kata-tahun', tingkat: 'wajib', lokasi: 'Metadata › tahunJudul', pesan: 'Kata "Tahun" dihilangkan dari tahun judul', rujukan: 'Pedoman §4.2.1 hlm. 60' });
 

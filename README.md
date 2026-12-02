@@ -101,6 +101,28 @@ Nama BPS memakai Arial Bold Italic. Arial tidak disertakan karena lisensinya; bi
 terpasang di sistem, Arial dimuat otomatis, dan bila tidak dipakai Liberation Sans
 yang metriknya identik.
 
+## Seri publikasi dan duplikasi
+
+Publikasi baru dibuat dari **seri rutin**. Pola judul, akar nomor katalog, dan periodisasinya
+mengikuti publikasi BPS Kabupaten Ketapang di situs resmi:
+- Kabupaten/Kecamatan … Dalam Angka (1102001)
+- Statistik Daerah (1101002)
+- Statistik Kesejahteraan Rakyat (4101002)
+- Indeks Pembangunan Manusia (4102002)
+- Statistik Ketenagakerjaan (2301004)
+- PDRB menurut lapangan usaha/pengeluaran (rentang lima tahun)
+- Indikator Kesejahteraan Rakyat
+- Statistik Potensi Desa
+
+Penerbit, alamat, kode wilayah (6106), dan awalan nomor publikasi (61060.YY) diambil dari
+profil kantor. Untuk kantor lain, isi variabel lingkungan `PROFIL_KANTOR` dengan JSON profil.
+
+**Duplikasi** menyalin seluruh isi beserta asetnya ke publikasi baru. Contoh pemakaiannya:
+edisi tahun berikutnya, atau Kecamatan Dalam Angka untuk kecamatan lain. Angka tabel dan
+grafik dapat dikosongkan untuk diisi ulang. Bila tahun terbit berubah:
+- nomor publikasi dan tanggal kata pengantar dikosongkan
+- volume edisi bertambah
+
 ## Pemeriksaan pedoman
 
 Temuan **wajib** adalah penyimpangan dari ketentuan wajib Pedoman 2023. Contohnya:

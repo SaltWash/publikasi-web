@@ -235,6 +235,7 @@ export type BarisTabel = z.infer<typeof BarisTabel>;
 export type Teks = z.infer<typeof Teks>;
 export type Gaya = z.infer<typeof Gaya>;
 export type Metadata = z.infer<typeof Metadata>;
+export type Penerbit = z.infer<typeof Penerbit>;
 export type PeranTim = z.infer<typeof PeranTim>;
 export type Pengantar = z.infer<typeof Pengantar>;
 export type Blok = z.infer<typeof Blok>;

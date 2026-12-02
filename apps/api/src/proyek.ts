@@ -11,7 +11,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import {
   Publikasi, Bab, Blok, Gaya, Metadata, PeranTim, Pengantar, Penutup, Teks,
-  asetDirujuk, idBaru, publikasiBaru,
+  asetDirujuk, idBaru, metadataSeri, publikasiBaru, SERI,
 } from '@publikasi-bps/model';
 import type { Db } from './db.ts';
 import { json } from './db.ts';
@@ -134,16 +134,39 @@ export function ruteProyek(k: Konteks) {
     return c.json({ proyek: baris });
   });
 
+  // Profil kantor dan daftar seri untuk formulir publikasi baru.
+  r.get('/~/seri', (c) => c.json({ kantor: k.kantor, seri: SERI }));
+
   r.post('/', async (c) => {
-    const o = await bacaJson(c, z.object({
-      judul: z.string().trim().min(1).max(300),
-      wilayah: z.string().trim().max(200).optional(),
-      tahunJudul: z.string().trim().min(1).max(50),
-      tahunTerbit: z.number().int().min(1945).max(2200),
-      penerbit: z.string().trim().min(1).max(300),
-      kotaPenerbit: z.string().trim().max(200).optional(),
-    }));
-    const data = publikasiBaru(o);
+    const badan = await bacaJson(c, z.union([
+      // Dari seri publikasi rutin: judul, katalog, dan penerbit diisi dari profil kantor.
+      z.object({
+        seri: z.string().max(60),
+        tahunTerbit: z.number().int().min(1945).max(2200),
+        kecamatan: z.string().trim().max(200).optional(),
+        kodeKecamatan: z.string().trim().regex(/^\d{7}$/, 'Kode kecamatan 7 digit').optional(),
+        judul: z.string().trim().max(300).optional(),
+      }),
+      z.object({
+        judul: z.string().trim().min(1).max(300),
+        wilayah: z.string().trim().max(200).optional(),
+        tahunJudul: z.string().trim().min(1).max(50),
+        tahunTerbit: z.number().int().min(1945).max(2200),
+        penerbit: z.string().trim().min(1).max(300),
+        kotaPenerbit: z.string().trim().max(200).optional(),
+      }),
+    ]));
+    let data;
+    if ('seri' in badan) {
+      if (!SERI.some((s) => s.id === badan.seri)) throw new Galat(422, 'Seri publikasi tidak dikenal');
+      const m = metadataSeri(badan, k.kantor);
+      data = publikasiBaru({
+        judul: m.judul, wilayah: m.wilayah, tahunJudul: m.tahunJudul, tahunTerbit: badan.tahunTerbit,
+        penerbit: k.kantor.penerbit.nama, penerbitLengkap: k.kantor.penerbit, meta: m,
+      });
+    } else {
+      data = publikasiBaru(badan);
+    }
     const id = await k.db.transaksi(async (tx) => {
       const [p] = await tx.query<{ id: string }>(
         'insert into proyek (judul, data, versi_bagian, dibuat_oleh) values ($1, $2, $3, $4) returning id',
