@@ -182,6 +182,9 @@ dialog.dialog::backdrop { background: rgb(20 24 30 / .45); }
 .tabel-data { width: 100%; border-collapse: collapse; background: var(--kertas); font-size: 14px; margin-bottom: var(--jarak-3); }
 .tabel-data th, .tabel-data td { text-align: left; padding: 6px var(--jarak-2); border-bottom: 1px solid var(--garis); }
 .tabel-data th { font-weight: 600; color: var(--tinta-2); }
+.tabel-data tr.redup td { color: var(--redup); }
+.aksi-akun { display: flex; gap: var(--jarak-1); flex-wrap: wrap; }
+.aksi-akun button { min-height: 30px; font-size: 13px; }
 
 .roti { position: fixed; bottom: var(--jarak-5); left: 50%; transform: translateX(-50%); z-index: var(--z-roti); background: var(--tinta); color: #fff; padding: var(--jarak-2) var(--jarak-3); border-radius: var(--r-2); display: flex; gap: var(--jarak-3); align-items: center; }
 .roti button { background: transparent; color: #fff; border-color: rgb(255 255 255 / .6); min-height: 30px; }
@@ -208,6 +211,10 @@ dialog.dialog::backdrop { background: rgb(20 24 30 / .45); }
 .pembatas-bab { display: flex; gap: var(--jarak-4); justify-content: space-between; align-items: flex-start; background: var(--kertas); border: 1px solid var(--garis); border-radius: var(--r-2); padding: var(--jarak-3) var(--jarak-4); margin-bottom: var(--jarak-4); }
 .pembatas-bab button { margin-right: var(--jarak-2); }
 .sunting-blok { display: flex; flex-direction: column; }
+.balik-pembatas { background: var(--kertas); border: 1px solid var(--garis); border-radius: var(--r-2); padding: var(--jarak-3) var(--jarak-4); margin-bottom: var(--jarak-4); }
+.balik-pembatas summary { cursor: pointer; font-weight: 600; }
+.balik-pembatas[open] summary { margin-bottom: var(--jarak-2); }
+.judul-isi-bab { margin-top: var(--jarak-2); }
 .sisipkan { display: flex; justify-content: center; margin: var(--jarak-1) 0; }
 .tombol-sisip { min-height: 28px; font-size: 13px; color: var(--redup); background: transparent; border-style: dashed; opacity: .75; }
 .sisipkan:hover .tombol-sisip, .tombol-sisip:focus-visible { opacity: 1; }

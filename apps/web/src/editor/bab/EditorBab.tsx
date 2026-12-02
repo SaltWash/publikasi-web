@@ -84,6 +84,16 @@ export function EditorBab({ babId }: { babId: string }) {
         {pembatas && <Pratilik aset={pembatas} kecil />}
       </div>
 
+      {bab.pembatas && (
+        <details className="balik-pembatas" open={!!bab.balikPembatas?.length}>
+          <summary>Isi balik pembatas (opsional)</summary>
+          <p className="redup kecil">Halaman genap setelah pembatas, tanpa nomor halaman. Boleh kosong atau berisi materi relevan, misalnya ringkasan bab atau infografis. Muatnya satu halaman; isi yang lebih panjang diperkecil.</p>
+          <SuntingBlok kunciGen={`balik-${k.generasi[`bab:${babId}`] ?? 0}-${bisaSunting}`} blok={bab.balikPembatas ?? []} nonaktif={!bisaSunting}
+            onUbah={(blok) => ubah({ balikPembatas: blok.length ? blok : undefined })} />
+        </details>
+      )}
+
+      <h3 className="judul-isi-bab">Isi bab</h3>
       <SuntingBlok kunciGen={`bab-${k.generasi[`bab:${babId}`] ?? 0}-${bisaSunting}`} blok={bab.blok} nonaktif={!bisaSunting}
         onUbah={(blok) => ubah({ blok })} />
 

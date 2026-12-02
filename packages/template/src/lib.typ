@@ -280,7 +280,10 @@
     }
   }
 
-  let tabel(b, bernomor: true) = {
+  // bagian: "utuh" (satu tabel, boleh berlanjut sendiri), "awal" (potongan pertama
+  // tabel lanskap, dengan judul bernomor) atau "lanjut" (potongan berikutnya).
+  // ukur: versi untuk mengukur tinggi (tanpa penanda dan tanpa label lanjutan).
+  let tabel(b, bernomor: true, baris: auto, bagian: "utuh", dengan-catatan: true, ukur: false) = {
     let kepala = b.kepala
     let n-data = kepala.first().map(c => c.at("rentangKolom", default: 1)).sum()
     let n-kol = 1 + n-data
@@ -317,7 +320,7 @@
     }
 
     let sel-isi = ()
-    for r in b.baris {
+    for r in (if baris == auto { b.baris } else { baris }) {
       let tb = r.at("tebal", default: false)
       let st = pad(left: r.at("tingkat", default: 0) * 1em, teks(r.stub))
       sel-isi.push(table.cell(align: left, if tb { strong(st) } else { st }))
@@ -328,7 +331,7 @@
       }
     }
 
-    let lanjutan = table.cell(colspan: n-kol, inset: 0pt, stroke: none, align: left, context {
+    let lanjutan = if ukur { () } else { (table.cell(colspan: n-kol, inset: 0pt, stroke: none, align: left, context {
       let awal = query(selector(<awal-tabel>).before(here()))
       if awal.len() > 0 and awal.last().location().page() != here().page() {
         let loc = awal.last().location()
@@ -338,7 +341,7 @@
         pad(bottom: 0.55em, text(font: font-judul, weight: "bold", fill: aksen, size: ukuran * 0.92)[Lanjutan Tabel #nomor])
         [#metadata((nomor: nomor, hal: here().page()))<lanjutan-tabel>]
       }
-    })
+    }),) }
 
     let t = {
       set text(size: ukuran * 0.86)
@@ -349,7 +352,7 @@
         inset: (x: 0.42em, y: 0.36em),
         table.header(
           repeat: true,
-          lanjutan,
+          ..lanjutan,
           table.hline(stroke: garis-tebal),
           ..sel-kepala,
           ..garis-kelompok,
@@ -363,16 +366,70 @@
       )
     }
 
+    let berjudul = bernomor and bagian != "lanjut"
     let badan = {
-      if bernomor [#metadata("awal-tabel")<awal-tabel>]
+      if berjudul and not ukur [#metadata("awal-tabel")<awal-tabel>]
       t
-      catatan-sumber(b)
+      if dengan-catatan { catatan-sumber(b) }
     }
-    if bernomor {
+    if berjudul {
       figure(kind: table, supplement: [Tabel], caption: [#b.judul], badan)
     } else {
       block(width: 100%, badan)
     }
+  }
+
+  // Tabel lanskap: halaman diputar; bila lebih dari satu halaman, baris dibagi
+  // menurut tinggi terukur. Potongan berikutnya memakai judul "Lanjutan Tabel"
+  // dan kepala yang diulang; catatan dan sumber hanya di potongan terakhir.
+  let tabel-lanskap(b, bernomor: true) = {
+    pagebreak(weak: true)
+    context {
+      let lebar = tinggi-teks - 0.5pt // lebar bidang yang diputar = tinggi bidang teks
+      let ukur-tinggi(isi) = measure(block(width: lebar, isi)).height
+      let cadangan = ukuran * 1.5
+      let h-awal = ukur-tinggi(tabel(b, bernomor: bernomor, baris: (), dengan-catatan: false, ukur: true))
+      let h-lanjut = ukur-tinggi(tabel(b, bernomor: bernomor, baris: (), bagian: "lanjut", dengan-catatan: false, ukur: true)) + ukuran * 1.9
+      let h-catatan = ukur-tinggi(catatan-sumber(b))
+      let h-kosong = ukur-tinggi(tabel(b, bernomor: false, baris: (), dengan-catatan: false, ukur: true))
+      let tinggi-baris = b.baris.map(r => ukur-tinggi(tabel(b, bernomor: false, baris: (r,), dengan-catatan: false, ukur: true)) - h-kosong)
+      let kapasitas(i) = lebar-teks - cadangan - (if i == 0 { h-awal } else { h-lanjut })
+
+      let potongan = ()
+      let skrg = ()
+      let h-skrg = ()
+      for (j, r) in b.baris.enumerate() {
+        let h = tinggi-baris.at(j)
+        if skrg.len() > 0 and h-skrg.sum() + h > kapasitas(potongan.len()) {
+          potongan.push(skrg)
+          skrg = ()
+          h-skrg = ()
+        }
+        skrg.push(r)
+        h-skrg.push(h)
+      }
+      // Potongan terakhir harus memuat catatan dan sumber; pindahkan baris akhirnya bila tidak muat.
+      if skrg.len() > 1 and h-skrg.sum() + h-catatan > kapasitas(potongan.len()) {
+        let ekor = ()
+        let h-ekor = ()
+        while skrg.len() > 1 and h-skrg.sum() + h-catatan > kapasitas(potongan.len()) {
+          ekor.insert(0, skrg.pop())
+          h-ekor.insert(0, h-skrg.pop())
+        }
+        potongan.push(skrg)
+        skrg = ekor
+      }
+      potongan.push(skrg)
+
+      let n = potongan.len()
+      [#metadata((potongan: n, baris: potongan.map(x => x.len())))<tabel-lanskap>]
+      for (i, rows) in potongan.enumerate() {
+        // Setiap potongan setinggi bidang teks sehingga menempati halamannya sendiri.
+        rotate(-90deg, reflow: true, block(width: lebar, height: lebar-teks,
+          tabel(b, bernomor: bernomor, baris: rows, bagian: if i == 0 { "awal" } else { "lanjut" }, dengan-catatan: i == n - 1)))
+      }
+    }
+    pagebreak(weak: true)
   }
 
   let gambar(b) = {
@@ -611,11 +668,8 @@
       })
     }
     else if t == "tabel" {
-      if b.at("lanskap", default: false) {
-        pagebreak(weak: true)
-        rotate(-90deg, reflow: true, block(width: tinggi-teks, height: lebar-teks, tabel(b, bernomor: bernomor)))
-        pagebreak(weak: true)
-      } else { tabel(b, bernomor: bernomor) }
+      if b.at("lanskap", default: false) { tabel-lanskap(b, bernomor: bernomor) }
+      else { tabel(b, bernomor: bernomor) }
     }
     else if t == "gambar" { gambar(b) }
     else if t == "grafik" { grafik(b) }
@@ -969,8 +1023,21 @@
       m-tanpa-marginal
       pagebreak()
       m-tanpa-marginal
-      for b in bab.at("balikPembatas", default: ()) { blok(b) }
-      pagebreak()
+      // Balik pembatas: satu halaman genap tanpa folio. Isi yang lebih panjang
+      // diperkecil agar muat (dan dilaporkan), supaya teks bab tetap di halaman ganjil.
+      let balik = bab.at("balikPembatas", default: ())
+      if balik.len() > 0 {
+        context {
+          let isi = block(width: lebar-teks, { for b in balik { blok(b, bernomor: false) } })
+          let h = measure(isi).height
+          if h > tinggi-teks {
+            let f = tinggi-teks / h * 100%
+            [#metadata((bab: bab.judul, skala: f))<balik-pembatas-diperkecil>]
+            scale(f, reflow: true, origin: top + left, isi)
+          } else { isi }
+        }
+      }
+      pagebreak(to: "odd")
     } else {
       place(hide(judul-bab))
     }

@@ -39,6 +39,7 @@ export function Masuk({ onMasuk }: { onMasuk: (p: Pengguna) => void }) {
           autoComplete={mode === 'masuk' ? 'current-password' : 'new-password'} />
         {galat && <div className="pesan-galat" role="alert">{galat}</div>}
         <button className="utama" disabled={sibuk}>{mode === 'masuk' ? 'Masuk' : 'Daftar'}</button>
+        {mode === 'masuk' && <p className="redup kecil">Lupa kata sandi? Minta admin aplikasi mereset kata sandi Anda.</p>}
         <button type="button" className="tautan" onClick={() => { setMode(mode === 'masuk' ? 'daftar' : 'masuk'); setGalat(''); }}>
           {mode === 'masuk' ? 'Belum punya akun? Daftar (pengguna pertama menjadi admin)' : 'Sudah punya akun? Masuk'}
         </button>

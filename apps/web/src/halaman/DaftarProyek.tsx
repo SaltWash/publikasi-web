@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, GalatApi, type Pengguna } from '../api.ts';
 import { pindah } from '../rute.ts';
 import { Dialog } from '../komponen.tsx';
-import { KelolaPengguna } from './KelolaPengguna.tsx';
+import { GantiSandi, KelolaPengguna } from './KelolaPengguna.tsx';
 
 interface RingkasProyek { id: string; judul: string; versi: number; diubah: string; peran: string }
 
@@ -10,6 +10,7 @@ export function DaftarProyek({ pengguna, onKeluar }: { pengguna: Pengguna; onKel
   const [daftar, setDaftar] = useState<RingkasProyek[] | null>(null);
   const [buat, setBuat] = useState(false);
   const [kelola, setKelola] = useState(false);
+  const [gantiSandi, setGantiSandi] = useState(false);
 
   const muat = () => api.get('/proyek').then((r) => setDaftar(r.proyek));
   useEffect(() => { muat(); }, []);
@@ -21,6 +22,7 @@ export function DaftarProyek({ pengguna, onKeluar }: { pengguna: Pengguna; onKel
         <span className="spasi" />
         {pengguna.admin && <button onClick={() => setKelola(true)}>Kelola pengguna</button>}
         <span className="redup">{pengguna.nama}</span>
+        <button onClick={() => setGantiSandi(true)}>Ganti kata sandi</button>
         <button onClick={onKeluar}>Keluar</button>
       </header>
       <main className="isi-sempit">
@@ -42,7 +44,8 @@ export function DaftarProyek({ pengguna, onKeluar }: { pengguna: Pengguna; onKel
         )}
       </main>
       {buat && <BuatProyek onTutup={() => setBuat(false)} />}
-      {kelola && <KelolaPengguna onTutup={() => setKelola(false)} />}
+      {kelola && <KelolaPengguna saya={pengguna} onTutup={() => setKelola(false)} />}
+      {gantiSandi && <GantiSandi onTutup={() => setGantiSandi(false)} />}
     </div>
   );
 }

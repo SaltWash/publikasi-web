@@ -100,6 +100,33 @@ describe('autentikasi dan akun', () => {
     }
   });
 
+  test('admin mereset kata sandi: sesi lama berakhir, sandi baru berlaku', async () => {
+    const korban = new Klien();
+    await korban.post('/api/auth/masuk', { surel: 'luar@contoh.id', sandi: SANDI });
+    assert.equal((await korban.get('/api/auth/saya')).status, 200);
+    assert.equal((await penulis.post(`/api/pengguna/${ids.luar}/reset-sandi`, { sandiBaru: 'sandi-sementara-1' })).status, 403);
+    assert.equal((await admin.post(`/api/pengguna/${ids.luar}/reset-sandi`, { sandiBaru: 'pendek' })).status, 422);
+    assert.equal((await admin.post(`/api/pengguna/bukan-uuid/reset-sandi`, { sandiBaru: 'sandi-sementara-1' })).status, 404);
+    assert.equal((await admin.post(`/api/pengguna/${ids.luar}/reset-sandi`, { sandiBaru: 'sandi-sementara-1' })).status, 200);
+    assert.equal((await korban.get('/api/auth/saya')).status, 401);
+    assert.equal((await korban.post('/api/auth/masuk', { surel: 'luar@contoh.id', sandi: SANDI })).status, 401);
+    assert.equal((await korban.post('/api/auth/masuk', { surel: 'luar@contoh.id', sandi: 'sandi-sementara-1' })).status, 200);
+    // Kembalikan agar uji berikutnya tetap memakai SANDI.
+    assert.equal((await korban.post('/api/auth/ganti-sandi', { sandiLama: 'sandi-sementara-1', sandiBaru: SANDI })).status, 200);
+  });
+
+  test('daftar pengguna: admin melihat akun nonaktif, pengguna biasa tidak', async () => {
+    assert.equal((await admin.patch(`/api/pengguna/${ids.luar}`, { aktif: false })).status, 200);
+    const semua = (await admin.get('/api/pengguna?semua=1')).isi.pengguna;
+    assert.equal(semua.find((p: any) => p.id === ids.luar).aktif, false);
+    const biasa = (await penulis.get('/api/pengguna?semua=1')).isi.pengguna;
+    assert.ok(!biasa.some((p: any) => p.id === ids.luar));
+    assert.ok(biasa.every((p: any) => !('aktif' in p)));
+    assert.equal((await new Klien().post('/api/auth/masuk', { surel: 'luar@contoh.id', sandi: SANDI })).status, 401);
+    assert.equal((await admin.patch(`/api/pengguna/${ids.luar}`, { aktif: true })).status, 200);
+    assert.equal((await luar.post('/api/auth/masuk', { surel: 'luar@contoh.id', sandi: SANDI })).status, 200);
+  });
+
   test('non-admin tidak bisa membuat akun', async () => {
     assert.equal((await penulis.post('/api/pengguna', { surel: 'y@contoh.id', nama: 'Y', sandi: SANDI })).status, 403);
   });

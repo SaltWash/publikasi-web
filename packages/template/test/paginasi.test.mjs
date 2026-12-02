@@ -32,6 +32,8 @@ function render(ubah = (d) => d, opsi = {}) {
     r: ambil('<ringkasan>')[0],
     folio: ambil('<folio-tercetak>'),
     lanjutan: ambil('<lanjutan-tabel>'),
+    lanskap: ambil('<tabel-lanskap>'),
+    balikDiperkecil: ambil('<balik-pembatas-diperkecil>'),
     jumlah: ambil('<jumlah-halaman>')[0],
     indeks: ambil('<isi-indeks>')[0],
     barcode: ambil('<barcode-tercetak>'),
@@ -148,6 +150,42 @@ describe('varian', () => {
       d.bab.forEach((b) => delete b.pembatas);
       return d;
     }));
+  });
+  test('tabel lanskap panjang dibagi ke beberapa halaman dengan "Lanjutan Tabel"', () => {
+    const h = render((d) => {
+      for (const b of d.bab) for (const x of b.blok) {
+        if (x.tipe === 'tabel' && x.lanskap) {
+          const asli = x.baris.slice(0, -1);
+          x.baris = [...[0, 1, 2, 3].flatMap((k) => asli.map((r) => ({ ...r, stub: `${r.stub} (wilayah ${k + 1})` }))), x.baris.at(-1)];
+        }
+      }
+      return d;
+    });
+    ujiInvarian(h);
+    assert.equal(h.lanskap.length, 1);
+    const [l] = h.lanskap;
+    assert.ok(l.potongan >= 2, JSON.stringify(l));
+    assert.equal(l.baris.reduce((a, b) => a + b, 0), 69); // tidak ada baris hilang atau ganda
+    const nomor = h.lanjutan.filter((x) => x.nomor === '3.1');
+    assert.equal(nomor.length, l.potongan - 1);
+  });
+  test('tabel lanskap yang muat satu halaman tetap satu potongan', () => {
+    assert.deepEqual(render().lanskap.map((x) => x.potongan), [1]);
+  });
+  test('isi balik pembatas: tetap satu halaman genap tanpa folio; isi panjang diperkecil', () => {
+    const pendek = render((d) => {
+      d.bab[0].balikPembatas = [{ tipe: 'paragraf', teks: 'Ringkasan bab ini.' }, { tipe: 'sorotan', judul: 'Sorotan', teks: ['Angka penting.'] }];
+      return d;
+    });
+    ujiInvarian(pendek);
+    assert.deepEqual(pendek.balikDiperkecil, []);
+    const panjang = render((d) => {
+      d.bab[0].balikPembatas = Array.from({ length: 60 }, (_, i) => ({ tipe: 'paragraf', teks: `Paragraf ringkasan ke-${i + 1} yang cukup panjang untuk mengisi halaman balik pembatas dan memaksanya diperkecil agar muat.` }));
+      return d;
+    });
+    ujiInvarian(panjang);
+    assert.equal(panjang.balikDiperkecil.length, 1);
+    assert.equal(panjang.balikDiperkecil[0].bab, 'Kependudukan');
   });
   test('folio di margin luar', () => {
     const h = render((d) => { d.gaya.posisiFolio = 'margin-luar'; return d; });

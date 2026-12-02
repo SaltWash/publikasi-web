@@ -24,7 +24,8 @@ parentPort.on('message', ({ id, berkas, mode, halaman }) => {
     const isi = new Uint8Array(mentah); // salin: buffer napi tidak bisa ditransfer
     const ringkasan = tanya(compiler, dokumen, '<ringkasan>')[0]?.value ?? null;
     const jumlahHalaman = tanya(compiler, dokumen, '<jumlah-halaman>')[0]?.value ?? null;
-    parentPort.postMessage({ id, ok: true, pdf: isi, ringkasan, jumlahHalaman, peringatan, standar });
+    const balikDiperkecil = tanya(compiler, dokumen, '<balik-pembatas-diperkecil>').map((m) => m.value);
+    parentPort.postMessage({ id, ok: true, pdf: isi, ringkasan, jumlahHalaman, peringatan, standar, balikDiperkecil });
   } catch (e) {
     parentPort.postMessage({ id, ok: false, pesan: e.message, diagnostik: e.diagnostik ?? [] });
   }

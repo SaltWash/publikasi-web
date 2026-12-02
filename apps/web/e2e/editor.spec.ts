@@ -164,6 +164,17 @@ test('grafik dari data: tempel dari Excel, pilih jenis, tersimpan', async () => 
   });
 });
 
+test('isi balik pembatas dapat disunting dan tersimpan', async () => {
+  const bagian = admin.locator('details.balik-pembatas');
+  await bagian.locator('summary').click();
+  const narasi = bagian.getByRole('textbox', { name: 'Narasi' });
+  await narasi.click();
+  await admin.keyboard.type('Ringkasan bab di balik pembatas.');
+  await tersimpan(admin);
+  const bab = (await dataProyek(admin)).bab.find((b: any) => b.id === babId);
+  expect(bab.balikPembatas).toEqual([{ tipe: 'paragraf', teks: 'Ringkasan bab di balik pembatas.' }]);
+});
+
 test('kover: unduh panduan kover; barcode menunggu ISSN/ISBN', async () => {
   await admin.goto(`/#/proyek/${proyekId}/kover`);
   await expect(admin.getByRole('button', { name: 'Unduh barcode (SVG)' })).toBeDisabled();
@@ -193,6 +204,20 @@ test('admin membuat akun penulis dan menambahkannya sebagai anggota', async () =
   await expect(admin.getByRole('combobox', { name: `Peran ${PENULIS.nama}` })).toHaveValue('penulis');
 });
 
+test('admin mereset kata sandi penulis lewat Kelola pengguna', async () => {
+  await admin.goto('/');
+  await admin.getByRole('button', { name: 'Kelola pengguna' }).click();
+  const d = admin.getByRole('dialog', { name: 'Kelola pengguna' });
+  await d.getByRole('row', { name: new RegExp(PENULIS.nama) }).getByRole('button', { name: 'Reset sandi' }).click();
+  const r = admin.getByRole('dialog', { name: `Reset kata sandi: ${PENULIS.nama}` });
+  const sementara = await r.getByLabel('Kata sandi sementara').inputValue();
+  expect(sementara).toMatch(/^[A-Za-z0-9]{14}$/);
+  await r.getByRole('button', { name: 'Reset kata sandi' }).click();
+  await expect(d.getByText(`Kata sandi ${PENULIS.nama} direset`)).toBeVisible();
+  PENULIS.sandi = sementara; // penulis masuk dengan sandi sementara pada uji berikutnya
+  await d.getByRole('button', { name: 'Tutup' }).first().click();
+});
+
 test('peran penulis: formulir hanya-baca; bab yang dikunci tidak bisa disunting orang lain', async ({ browser }) => {
   const penulis = await masuk(browser, PENULIS);
   await penulis.goto(`/#/proyek/${proyekId}/info`);
@@ -201,7 +226,8 @@ test('peran penulis: formulir hanya-baca; bab yang dikunci tidak bisa disunting 
 
   // Penulis membuka bab lebih dulu dan memegang kuncinya.
   await penulis.goto(`/#/proyek/${proyekId}/bab/${babId}`);
-  const narasiPenulis = penulis.getByRole('textbox', { name: 'Narasi' }).first();
+  // Narasi isi bab (bukan balik pembatas).
+  const narasiPenulis = penulis.locator('.editor-bab > .sunting-blok').getByRole('textbox', { name: 'Narasi' }).first();
   await expect(narasiPenulis).toHaveAttribute('contenteditable', 'true');
 
   // Admin membuka bab yang sama: hanya-baca, dengan opsi ambil alih.

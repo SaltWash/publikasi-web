@@ -21,6 +21,8 @@ export interface Perender {
     peringatan: unknown[];
     /** Standar PDF yang terpenuhi, mis. 'ua-1'; null bila PDF bertag biasa. */
     standar: string | null;
+    /** Bab yang isi balik pembatasnya diperkecil agar muat satu halaman. */
+    balikDiperkecil: Array<{ bab: string; skala: number | string }>;
   }>;
 }
 

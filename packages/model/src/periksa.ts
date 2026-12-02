@@ -195,8 +195,9 @@ export function periksa(p: Publikasi): Temuan[] {
 }
 
 /** Temuan yang hanya bisa diketahui dari hasil tata letak. */
-export function periksaTataLetak(jumlah: { romawi: number; arab: number } | null): Temuan[] {
+export function periksaTataLetak(jumlah: { romawi: number; arab: number } | null, balikDiperkecil: Array<{ bab: string }> = []): Temuan[] {
   const t: Temuan[] = [];
+  for (const b of balikDiperkecil) t.push({ kode: 'balik-pembatas', tingkat: 'saran', lokasi: `Bab ${b.bab}`, pesan: 'Isi balik pembatas lebih dari satu halaman sehingga diperkecil; ringkas isinya agar terbaca' });
   if (!jumlah) return t;
   if (jumlah.romawi > jumlah.arab) t.push({ kode: 'romawi-arab', tingkat: 'wajib', lokasi: 'Paginasi', pesan: `Jumlah halaman romawi (${jumlah.romawi}) melebihi halaman Arab (${jumlah.arab})`, rujukan: 'Pedoman §4.3 hlm. 49' });
   if (jumlah.romawi + jumlah.arab < 49) t.push({ kode: 'kurang-49', tingkat: 'saran', lokasi: 'Paginasi', pesan: `Total ${jumlah.romawi + jumlah.arab} halaman; definisi buku memakai minimal 49 halaman, pertimbangkan bentuk buklet`, rujukan: 'Pedoman hlm. 7' });

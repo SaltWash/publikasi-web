@@ -4,7 +4,7 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { Galat, type Env, type Konteks, type Pengguna } from './konteks.ts';
 import { cocokSandi, hashSandi, hashToken, sandiLemah, tokenBaru } from './sandi.ts';
-import { bacaJson } from './util.ts';
+import { bacaJson, pastikanUuid } from './util.ts';
 
 const COOKIE = 'sesi';
 const UMUR_SESI_HARI = 30;
@@ -150,13 +150,33 @@ export function rutePengguna(k: Konteks) {
   const r = new Hono<Env>();
   r.use('*', wajibMasuk(k));
 
-  // Daftar pengguna (nama dan surel) untuk menambahkan anggota proyek: semua pengguna yang masuk.
+  // Daftar pengguna aktif (nama dan surel) untuk menambahkan anggota proyek.
+  // Admin dengan ?semua=1 juga melihat akun nonaktif untuk pengelolaan akun.
   r.get('/', async (c) => {
     const q = (c.req.query('cari') ?? '').trim().toLowerCase();
-    const baris = await k.db.query<Pengguna>(
-      `select id, surel, nama, admin from pengguna where aktif and ($1 = '' or lower(nama) like $2 or surel like $2)
-        order by nama limit 50`, [q, `%${q}%`]);
-    return c.json({ pengguna: baris });
+    const semua = c.req.query('semua') === '1' && c.var.pengguna.admin;
+    const baris = await k.db.query<Pengguna & { aktif: boolean }>(
+      `select id, surel, nama, admin, aktif from pengguna
+        where ($3 or aktif) and ($1 = '' or lower(nama) like $2 or surel like $2)
+        order by aktif desc, nama limit ${semua ? 500 : 50}`, [q, `%${q}%`, semua]);
+    return c.json({ pengguna: semua ? baris : baris.map(({ aktif: _, ...p }) => p) });
+  });
+
+  // Reset kata sandi oleh admin (pengganti "lupa kata sandi" tanpa layanan surel).
+  // Semua sesi pengguna itu diakhiri; sampaikan sandi sementara secara langsung.
+  r.post('/:id/reset-sandi', async (c) => {
+    if (!c.var.pengguna.admin) throw new Galat(403, 'Hanya admin yang dapat mereset kata sandi');
+    const id = pastikanUuid(c.req.param('id'), 'Pengguna');
+    const { sandiBaru } = await bacaJson(c, z.object({ sandiBaru: z.string() }));
+    const lemah = sandiLemah(sandiBaru);
+    if (lemah) throw new Galat(422, lemah);
+    const hasil = await k.db.transaksi(async (tx) => {
+      const [p] = await tx.query<Pengguna>('update pengguna set hash_sandi = $2 where id = $1 returning id, surel, nama, admin', [id, await hashSandi(sandiBaru)]);
+      if (!p) throw new Galat(404, 'Pengguna tidak ditemukan');
+      await tx.query('delete from sesi where pengguna_id = $1', [id]);
+      return p;
+    });
+    return c.json({ pengguna: hasil });
   });
 
   r.post('/', async (c) => {
@@ -168,6 +188,7 @@ export function rutePengguna(k: Konteks) {
 
   r.patch('/:id', async (c) => {
     if (!c.var.pengguna.admin) throw new Galat(403, 'Hanya admin yang dapat mengubah akun');
+    pastikanUuid(c.req.param('id'), 'Pengguna');
     const d = await bacaJson(c, z.object({ aktif: z.boolean().optional(), admin: z.boolean().optional() }));
     if (c.req.param('id') === c.var.pengguna.id && (d.aktif === false || d.admin === false)) {
       throw new Galat(422, 'Admin tidak dapat menonaktifkan atau mencabut hak adminnya sendiri');
