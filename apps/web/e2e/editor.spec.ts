@@ -1,0 +1,215 @@
+// Uji end-to-end editor publikasi di Chromium headless.
+// Alur berurutan dan berbagi keadaan (satu database uji per jalankan).
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { test, expect, type Browser, type Page } from '@playwright/test';
+
+test.describe.configure({ mode: 'serial' });
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const sandi = () => randomBytes(12).toString('base64url');
+const ADMIN = { nama: 'Admin Uji', surel: 'admin@contoh.test', sandi: sandi() };
+const PENULIS = { nama: 'Penulis Uji', surel: 'penulis@contoh.test', sandi: sandi() };
+
+let admin: Page;
+let proyekId = '';
+let babId = '';
+
+async function masuk(browser: Browser, akun: { surel: string; sandi: string }) {
+  const ctx = await browser.newContext();
+  const p = await ctx.newPage();
+  await p.goto('/');
+  await p.getByLabel('Surel').fill(akun.surel);
+  await p.getByLabel('Kata sandi').fill(akun.sandi);
+  await p.getByRole('button', { name: 'Masuk', exact: true }).click();
+  await expect(p.getByRole('heading', { name: 'Publikasi saya' })).toBeVisible();
+  return p;
+}
+
+const dataProyek = async (p: Page) => (await (await p.request.get(`/api/proyek/${proyekId}`)).json()).data;
+const tersimpan = (p: Page) => expect(p.locator('.status-simpan')).toHaveText('Tersimpan');
+
+test('admin pertama mendaftar dan membuat publikasi', async ({ browser }) => {
+  admin = await (await browser.newContext()).newPage();
+  await admin.goto('/');
+  await admin.getByRole('button', { name: /Belum punya akun/ }).click();
+  await admin.getByLabel('Nama').fill(ADMIN.nama);
+  await admin.getByLabel('Surel').fill(ADMIN.surel);
+  await admin.getByLabel('Kata sandi').fill(ADMIN.sandi);
+  await admin.getByRole('button', { name: 'Daftar', exact: true }).click();
+  await expect(admin.getByRole('heading', { name: 'Publikasi saya' })).toBeVisible();
+  await expect(admin.getByText('Belum ada publikasi')).toBeVisible();
+
+  await admin.getByRole('button', { name: '+ Publikasi baru' }).click();
+  const d = admin.getByRole('dialog', { name: 'Publikasi baru' });
+  await d.getByLabel('Judul inti').fill('Statistik Daerah');
+  await d.getByLabel(/^Wilayah/).fill('Kabupaten Contoh');
+  await d.getByLabel('Tahun judul').fill('2025');
+  await d.getByLabel(/^Penerbit/).fill('Badan Pusat Statistik Kabupaten Contoh');
+  await d.getByLabel(/^Kota penerbit/).fill('Contoh');
+  await d.getByRole('button', { name: 'Buat' }).click();
+
+  await expect(admin).toHaveURL(/#\/proyek\/[0-9a-f-]+/);
+  proyekId = /proyek\/([0-9a-f-]+)/.exec(admin.url())![1]!;
+  await expect(admin.locator('.judul-bilah')).toHaveText('Statistik Daerah Kabupaten Contoh 2025');
+});
+
+test('formulir memvalidasi saat ditinggalkan dan menyimpan otomatis', async () => {
+  const katalog = admin.getByLabel(/^Nomor katalog/);
+  await katalog.fill('12345');
+  await katalog.blur();
+  await expect(katalog).toHaveAttribute('aria-invalid', 'true');
+  await expect(admin.getByText(/Nomor katalog: 7 digit/)).toBeVisible();
+
+  await katalog.fill('1101002.9999');
+  await expect(katalog).not.toHaveAttribute('aria-invalid', 'true');
+  await admin.getByLabel(/^Nomor publikasi/).fill('99990.25001');
+  await tersimpan(admin);
+  const d = await dataProyek(admin);
+  expect(d.meta.katalog).toBe('1101002.9999');
+  expect(d.meta.nomorPublikasi).toBe('99990.25001');
+});
+
+test('pratinjau menampilkan halaman PDF per bentang', async () => {
+  await expect(admin.locator('.isi-pratinjau canvas').first()).toBeVisible({ timeout: 30_000 });
+  expect(await admin.locator('.isi-pratinjau canvas').count()).toBeGreaterThan(10);
+  await expect(admin.locator('.label-bentang').first()).toHaveText('Kover depan');
+});
+
+test('bab: narasi, tabel dari tempelan Excel, dan pembatas', async () => {
+  await admin.getByRole('link', { name: /^1\. Pendahuluan/ }).click();
+  babId = /bab\/([0-9a-z]+)/.exec(admin.url())![1]!;
+  const narasi = admin.getByRole('textbox', { name: 'Narasi' });
+  await expect(narasi).toHaveAttribute('contenteditable', 'true');
+
+  await narasi.click();
+  await admin.keyboard.press('Control+A');
+  await admin.keyboard.type('Bab ini menjelaskan latar belakang publikasi.');
+  await admin.keyboard.press('Enter');
+  await admin.getByRole('button', { name: 'Subjudul tingkat 1 (1.1)' }).click();
+  await admin.keyboard.type('Latar Belakang');
+
+  await admin.getByRole('button', { name: 'Sisipkan blok di sini' }).last().click();
+  await admin.getByRole('menuitem', { name: 'Tabel' }).click();
+  const tabel = admin.locator('.editor-tabel');
+  await tabel.getByLabel(/^Judul tabel/).fill('Jumlah Penduduk Menurut Kecamatan di Kabupaten Contoh (jiwa), 2024');
+  await tabel.locator('.editor-kepala input').nth(0).fill('Kecamatan');
+  await tabel.locator('.editor-kepala input').nth(1).fill('Laki-laki');
+  await tabel.locator('.editor-kepala input').nth(2).fill('Perempuan');
+
+  // Tempelan dari Excel (format Indonesia) di sel uraian baris pertama.
+  await tabel.locator('input[data-r="0"][data-c="-1"]').focus();
+  await admin.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', 'Sukamaju\t7.649\t7.591\nMekarsari\t6.554\t6.333,5\nJumlah\t14.203\t-\n');
+    document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await expect(tabel.locator('tbody tr')).toHaveCount(3);
+  await tabel.locator('tbody tr').nth(2).getByRole('button', { name: 'Tebal' }).click();
+  await tabel.getByLabel(/^Sumber/).fill('Badan Pusat Statistik Kabupaten Contoh, Proyeksi Penduduk');
+
+  // Pembatas bab: unggah SVG lewat dialog.
+  await admin.getByRole('button', { name: 'Pilih pembatas' }).click();
+  const dialog = admin.getByRole('dialog', { name: 'Pilih atau unggah berkas' });
+  await dialog.locator('input[type=file]').setInputFiles(path.join(ROOT, 'examples/contoh/aset/pembatas-1.svg'));
+  await expect(dialog.getByText('terunggah')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Gunakan berkas ini' }).click();
+  await expect(dialog).toBeHidden();
+
+  await tersimpan(admin);
+  const bab = (await dataProyek(admin)).bab.find((b: any) => b.id === babId);
+  expect(bab.pembatas).toMatch(/^aset\/[0-9a-f-]+\.svg$/);
+  expect(bab.blok.slice(0, 2)).toEqual([
+    { tipe: 'paragraf', teks: 'Bab ini menjelaskan latar belakang publikasi.' },
+    { tipe: 'subjudul', tingkat: 1, teks: 'Latar Belakang' },
+  ]);
+  const t = bab.blok.find((b: any) => b.tipe === 'tabel');
+  expect(t.kepala).toEqual([[{ teks: 'Laki-laki' }, { teks: 'Perempuan' }]]);
+  expect(t.judulStub).toBe('Kecamatan');
+  expect(t.baris).toEqual([
+    { stub: 'Sukamaju', nilai: [7649, 7591] },
+    { stub: 'Mekarsari', nilai: [6554, 6333.5] },
+    { stub: 'Jumlah', nilai: [14203, '–'], tebal: true },
+  ]);
+});
+
+test('admin membuat akun penulis dan menambahkannya sebagai anggota', async () => {
+  await admin.goto('/');
+  await admin.getByRole('button', { name: 'Kelola pengguna' }).click();
+  const d = admin.getByRole('dialog', { name: 'Kelola pengguna' });
+  await d.getByLabel('Nama').fill(PENULIS.nama);
+  await d.getByLabel('Surel').fill(PENULIS.surel);
+  await d.getByLabel(/^Kata sandi awal/).fill(PENULIS.sandi);
+  await d.getByRole('button', { name: 'Buat akun' }).click();
+  await expect(d.getByText(`Akun ${PENULIS.surel} dibuat`)).toBeVisible();
+  await d.getByRole('button', { name: 'Tutup' }).click();
+
+  await admin.goto(`/#/proyek/${proyekId}/anggota`);
+  await admin.getByLabel('Tambah anggota').fill('Penulis');
+  await admin.getByRole('button', { name: 'Tambahkan sebagai penulis' }).click();
+  await expect(admin.getByRole('cell', { name: PENULIS.nama })).toBeVisible();
+  await expect(admin.getByRole('combobox', { name: `Peran ${PENULIS.nama}` })).toHaveValue('penulis');
+});
+
+test('peran penulis: formulir hanya-baca; bab yang dikunci tidak bisa disunting orang lain', async ({ browser }) => {
+  const penulis = await masuk(browser, PENULIS);
+  await penulis.goto(`/#/proyek/${proyekId}/info`);
+  await expect(penulis.getByLabel(/^Judul inti/)).toBeDisabled();
+  await expect(penulis.getByText('Peran: penulis')).toBeVisible();
+
+  // Penulis membuka bab lebih dulu dan memegang kuncinya.
+  await penulis.goto(`/#/proyek/${proyekId}/bab/${babId}`);
+  const narasiPenulis = penulis.getByRole('textbox', { name: 'Narasi' }).first();
+  await expect(narasiPenulis).toHaveAttribute('contenteditable', 'true');
+
+  // Admin membuka bab yang sama: hanya-baca, dengan opsi ambil alih.
+  await admin.goto(`/#/proyek/${proyekId}/bab/${babId}`);
+  await expect(admin.getByText(/Bab sedang disunting oleh Penulis Uji/)).toBeVisible();
+  await expect(admin.getByRole('button', { name: 'Ambil alih' })).toBeVisible();
+  await expect(admin.getByRole('textbox', { name: 'Narasi' }).first()).toHaveAttribute('contenteditable', 'false');
+
+  // Suntingan penulis tersimpan.
+  await narasiPenulis.click();
+  await penulis.keyboard.press('Control+End');
+  await penulis.keyboard.press('Enter');
+  await penulis.keyboard.type('Paragraf dari penulis.');
+  await tersimpan(penulis);
+  const bab = (await dataProyek(penulis)).bab.find((b: any) => b.id === babId);
+  expect(bab.blok.some((b: any) => b.tipe === 'paragraf' && b.teks === 'Paragraf dari penulis.')).toBe(true);
+  await penulis.context().close();
+});
+
+test('konflik per bagian: suntingan kedua atas bagian yang sama diperingatkan', async ({ browser }) => {
+  await admin.goto(`/#/proyek/${proyekId}/info`);
+  await expect(admin.getByLabel(/^Anak judul/)).toBeEnabled();
+  const lain = await masuk(browser, ADMIN);
+  await lain.goto(`/#/proyek/${proyekId}/info`);
+  await expect(lain.getByLabel(/^Anak judul/)).toBeEnabled();
+
+  await admin.getByLabel(/^Anak judul/).fill('Dari tab pertama');
+  await tersimpan(admin);
+
+  await lain.getByLabel(/^Anak judul/).fill('Dari tab kedua');
+  await expect(lain.locator('.pemberitahuan')).toContainText('sudah diubah orang lain');
+  await lain.getByRole('button', { name: /Muat versi terbaru/ }).click();
+  await expect(lain.getByLabel(/^Anak judul/)).toHaveValue('Dari tab pertama');
+  await expect(lain.locator('.pemberitahuan')).toBeHidden();
+  expect((await dataProyek(lain)).meta.anakJudul).toBe('Dari tab pertama');
+  await lain.context().close();
+});
+
+test('ekspor PDF final: temuan wajib ditampilkan, lalu tetap bisa diekspor', async () => {
+  await admin.getByRole('button', { name: 'Ekspor PDF final' }).click();
+  const d = admin.getByRole('dialog', { name: 'Ada temuan pedoman' });
+  await expect(d.getByText('Kover depan belum diunggah')).toBeVisible();
+  const [unduhan] = await Promise.all([
+    admin.waitForEvent('download'),
+    d.getByRole('button', { name: 'Tetap ekspor PDF final' }).click(),
+  ]);
+  expect(unduhan.suggestedFilename()).toBe('Statistik Daerah Kabupaten Contoh 2025.pdf');
+  const isi = fs.readFileSync((await unduhan.path())!);
+  expect(isi.subarray(0, 5).toString()).toBe('%PDF-');
+  await expect(d).toBeHidden();
+});

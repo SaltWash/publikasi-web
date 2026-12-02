@@ -30,12 +30,17 @@ export function EditorBab({ babId }: { babId: string }) {
     if (!bolehTulis) return;
     ambil();
     const t = setInterval(() => { toko.kunciBab(babId).then((r) => { if (!r.ok) setKunci({ jenis: 'dipakai', oleh: r.oleh, pesan: r.pesan }); }); }, 120_000);
-    return () => { clearInterval(t); toko.lepasBab(babId); };
+    // Saat tab ditutup atau dimuat ulang, permintaan biasa dibatalkan browser;
+    // keepalive memastikan kunci tetap dilepas agar bab tidak tertahan 5 menit.
+    const lepasSaatKeluar = () => toko.lepasBabSegera(babId);
+    window.addEventListener('pagehide', lepasSaatKeluar);
+    return () => { clearInterval(t); window.removeEventListener('pagehide', lepasSaatKeluar); toko.lepasBab(babId); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [babId, bolehTulis]);
 
   const bisaSunting = kunci.jenis === 'milik';
-  const ubah = (p: Partial<Bab>) => toko.ubahBab({ ...bab, ...p });
+  // Tanpa kunci, tidak ada perubahan yang boleh dicatat (mis. event dari komponen hanya-baca).
+  const ubah = (p: Partial<Bab>) => { if (bisaSunting) toko.ubahBab({ ...bab, ...p }); };
 
   const hapusBab = async () => {
     if (!confirm(`Hapus bab "${bab.judul}"? Bab masih bisa dipulihkan dari Riwayat.`)) return;

@@ -125,9 +125,10 @@ export function TeksKaya({ mode, awal, onUbah, nonaktif, ringkas, label }: Props
     content: awal,
     editable: !nonaktif,
     editorProps: { attributes: { 'aria-label': label ?? 'Teks', role: 'textbox', 'aria-multiline': 'true' } },
-    onUpdate: ({ editor }) => onUbahRef.current(editor.getJSON()),
+    onUpdate: ({ editor }) => { if (editor.isEditable) onUbahRef.current(editor.getJSON()); },
   });
-  useEffect(() => { ed?.setEditable(!nonaktif); }, [ed, nonaktif]);
+  // emitUpdate=false: mengubah status editable bukan suntingan dan tidak boleh memicu simpan.
+  useEffect(() => { ed?.setEditable(!nonaktif, false); }, [ed, nonaktif]);
   if (!ed) return null;
   return (
     <div className={`teks-kaya${ringkas ? ' ringkas' : ''}${nonaktif ? ' nonaktif' : ''}`}>

@@ -28,6 +28,7 @@ npm run web         # editor di http://localhost:5173 (proksi /api ke 8787)
 npm run build       # build web; setelah itu `npm run api` juga menyajikan editor
 npm test            # uji paginasi template + uji end-to-end API
 npm run cek         # pemeriksaan tipe TypeScript
+npm run e2e         # uji end-to-end editor di Chromium headless (sekali: npx playwright install chromium)
 ```
 
 ## API

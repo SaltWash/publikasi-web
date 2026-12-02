@@ -261,7 +261,11 @@ export class TokoProyek {
 
   // --- Kunci bab ---------------------------------------------------------------
 
+  /** Bertambah setiap kali kunci bab diminta; pelepasan yang tertinggal tidak boleh menghapus kunci yang lebih baru. */
+  #genKunci = new Map<string, number>();
+
   async kunciBab(babId: string, paksa = false): Promise<{ ok: true } | { ok: false; oleh?: string; pesan: string }> {
+    this.#genKunci.set(babId, (this.#genKunci.get(babId) ?? 0) + 1);
     try {
       await api.post(`/proyek/${this.#k.id}/bab/${babId}/kunci${paksa ? '?paksa=1' : ''}`);
       return { ok: true };
@@ -271,8 +275,16 @@ export class TokoProyek {
     }
   }
 
+  /** Lepas kunci tanpa menunggu, tetap terkirim walau halaman sedang ditutup. */
+  lepasBabSegera(babId: string) {
+    fetch(`/api/proyek/${this.#k.id}/bab/${babId}/kunci`, { method: 'DELETE', keepalive: true, credentials: 'same-origin' }).catch(() => {});
+  }
+
   async lepasBab(babId: string) {
+    const gen = this.#genKunci.get(babId);
     await this.tuntaskan();
+    // Bab dibuka lagi (mis. kembali cepat ke bab yang sama) sebelum pelepasan terkirim: kunci tetap dipegang.
+    if (this.#genKunci.get(babId) !== gen) return;
     await api.del(`/proyek/${this.#k.id}/bab/${babId}/kunci`).catch(() => {});
   }
 }
