@@ -4,15 +4,15 @@ import { Bagian, DaftarCatatan } from '../komponen.tsx';
 import { useEditor } from './Editor.tsx';
 import { PilihAset, Pratilik, useInfoAset, type Penggunaan } from './PilihAset.tsx';
 
-function SlotBerkas({ judul, jalur, penggunaan, onPilih, onHapus, keterangan, nonaktif }: {
-  judul: string; jalur?: string; penggunaan: Penggunaan; onPilih: (jalur: string) => void; onHapus: () => void; keterangan: string; nonaktif: boolean;
+export function SlotBerkas({ judul, jalur, penggunaan, onPilih, onHapus, keterangan, nonaktif, kosong = 'Belum diunggah; PDF memakai placeholder berzona panduan' }: {
+  judul: string; jalur?: string; penggunaan: Penggunaan; onPilih: (jalur: string) => void; onHapus: () => void; keterangan: string; nonaktif: boolean; kosong?: string;
 }) {
   const [buka, setBuka] = useState(false);
   const [catatan, setCatatan] = useState<CatatanPeriksa[]>([]);
   const aset = useInfoAset(jalur);
   return (
     <div className="slot-berkas kartu">
-      <div className="slot-pratilik">{aset ? <Pratilik aset={aset} /> : <div className="pratilik kosong-gambar">Belum diunggah; PDF memakai placeholder berzona panduan</div>}</div>
+      <div className="slot-pratilik">{aset ? <Pratilik aset={aset} /> : <div className="pratilik kosong-gambar">{kosong}</div>}</div>
       <div>
         <h3>{judul}</h3>
         <p className="redup kecil">{keterangan}</p>

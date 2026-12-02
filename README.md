@@ -80,10 +80,16 @@ untuk gambar, pembatas bab, dan kover jadi.
 - Halaman katalog dengan label baku. `Jumlah Halaman` dihitung dari hasil tata letak, mis. `xiv+19 halaman`.
 - Daftar isi. Daftar tabel/gambar/lampiran hanya dibuat bila jenisnya ≥ 3.
 - Tabel:
-  - nomor per bab (`Tabel 2.3`) dan nomor kolom `(1)…(n)`
-  - hanya garis horizontal; angka format Indonesia rata kanan
+  - nomor per bab (`Tabel 2.3`), per subbab seperti Dalam Angka (`Tabel 2.1.3`), atau urut sepanjang buku; nomor kolom `(1)…(n)`
+  - gaya monokrom (hanya garis horizontal), kepala berwarna lembut, atau tegas (kepala berwarna penuh dengan teks putih, baris berselang, baris jumlah berlatar); angka format Indonesia rata kanan
+  - tabel yang muat dalam satu halaman tidak dibelah, tetapi dipindah utuh ke halaman berikutnya
   - kepala tabel diulang dengan judul `Lanjutan Tabel x.y` bila berlanjut ke halaman berikutnya
   - opsi halaman lanskap untuk tabel lebar
+- Bagian tambahan di luar susunan baku, masing-masing mulai di halaman ganjil dan masuk daftar isi; tabel dan gambarnya tidak bernomor:
+  - setelah tim penyusun, mis. Kontributor Data
+  - setelah penjelasan umum, mis. Daftar Singkatan
+  - sebelum bab 1 dengan halaman Arab, mis. Statistik Kunci
+- Kata pengantar dan sambutan dapat memuat foto penanda tangan (3 × 4 cm) dan pindaian tanda tangan. Unggah tanda tangan hanya dengan izin pejabat yang bersangkutan.
 - Gambar: catatan dan sumber ditaruh sebelum judul (judul di bawah).
 - Grafik dari data (batang, batang horizontal, batang bertumpuk, garis, opsional garis acuan) digambar sebagai vektor dengan font dan format angka publikasi. Seri dibedakan dengan warna sekaligus gaya garis dan penanda agar tetap terbaca dalam cetak hitam putih.
 - Indeks subjek: penulis cukup mendaftar istilah. Halaman kemunculan diisi otomatis, diurutkan menurut abjad, dan ditempatkan setelah daftar pustaka.
@@ -139,4 +145,5 @@ Temuan **saran** menyangkut penyajian. Contohnya:
 - teks alternatif gambar yang kosong
 - simbol baku yang dipakai tanpa Penjelasan Umum
 - judul bab yang terlalu panjang untuk running title
+- rentang tahun yang ditulis dengan spasi atau tanda hubung, mis. "2024 – 2029" atau "2021-2025" (seharusnya "2024–2029")
 - pola tulisan yang "berbunyi mesin", seperti kontras "bukan hanya …, tetapi …", frasa klise, dan penegasan subjektif. Pola ini diadaptasi dari Humanizer / Wikipedia "Signs of AI writing".

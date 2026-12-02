@@ -41,9 +41,11 @@ interface Props {
   /** Ganti nilai ini untuk memuat ulang dari `blok` (mis. saat data diganti dari server). */
   kunciGen: string;
   dalamLampiran?: boolean;
+  /** Bagian tambahan: tabel dan gambar tidak bernomor. */
+  tanpaNomor?: boolean;
 }
 
-export function SuntingBlok({ blok, onUbah, nonaktif, kunciGen, dalamLampiran }: Props) {
+export function SuntingBlok({ blok, onUbah, nonaktif, kunciGen, dalamLampiran, tanpaNomor }: Props) {
   const [segmen, setSegmen] = useState(() => keSegmen(blok));
   const gen = useRef(kunciGen);
   const { tawarkan, elemen } = useUrungkan();
@@ -85,7 +87,7 @@ export function SuntingBlok({ blok, onUbah, nonaktif, kunciGen, dalamLampiran }:
           ) : (
             <div className="kartu-blok">
               <div className="kepala-kartu">
-                <span className="jenis-kartu">{namaBlok(x)}{dalamLampiran && x.blok.tipe === 'tabel' ? ' (tanpa nomor di lampiran)' : ''}</span>
+                <span className="jenis-kartu">{namaBlok(x)}{dalamLampiran && x.blok.tipe === 'tabel' ? ' (tanpa nomor di lampiran)' : tanpaNomor && ['tabel', 'gambar', 'grafik'].includes(x.blok.tipe) ? ' (tanpa nomor)' : ''}</span>
                 {!nonaktif && (
                   <span className="aksi-kartu">
                     <button type="button" onClick={() => geser(i, -1)} disabled={i === 0}>Naikkan</button>

@@ -4,13 +4,15 @@ import { api, GalatApi, ukuranBerkas, urlAset, type Aset, type CatatanPeriksa } 
 import { DaftarCatatan, Dialog, Kosong } from '../komponen.tsx';
 import { useEditor } from './Editor.tsx';
 
-export type Penggunaan = 'kover-depan' | 'kover-belakang' | 'pembatas' | 'gambar' | 'logo';
+export type Penggunaan = 'kover-depan' | 'kover-belakang' | 'pembatas' | 'gambar' | 'logo' | 'foto' | 'tanda-tangan';
 
 const PETUNJUK: Record<Penggunaan, string> = {
   'kover-depan': 'Desain jadi satu halaman penuh seukuran halaman PDF. PDF/SVG, atau PNG/JPEG 150–220 ppi (A4: ±1.250–1.800 px lebar).',
   'kover-belakang': 'Desain jadi satu halaman penuh seukuran halaman PDF. PDF/SVG, atau PNG/JPEG 150–220 ppi (A4: ±1.250–1.800 px lebar).',
   pembatas: 'Desain jadi satu halaman penuh; ditempatkan di halaman ganjil sebelum bab.',
   gambar: 'Peta, foto, atau infografis. SVG/PDF tetap tajam; PNG/JPEG 950–1.400 px untuk lebar penuh A4. Untuk grafik dari angka, pakai blok Grafik dari data.',
+  foto: 'Foto resmi penanda tangan, potret 3:4 (mis. 600 × 800 px). Ditampilkan 3 × 4 cm di samping blok tanda tangan.',
+  'tanda-tangan': 'Hanya pindaian tanda tangan resmi dengan izin pejabat yang bersangkutan. PNG berlatar transparan atau SVG.',
   logo: 'Berkas resmi logo BPS (SK Kepala BPS 248/2006) tanpa efek bayangan atau garis tepi.',
 };
 

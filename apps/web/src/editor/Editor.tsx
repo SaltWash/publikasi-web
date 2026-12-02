@@ -2,7 +2,7 @@ import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState
 import { boleh, type Pengguna } from '../api.ts';
 import { pindah } from '../rute.ts';
 import { TokoProyek, useToko, type Keadaan } from './toko.ts';
-import { FormInfo, FormTampilan, FormTim, FormPengantar, FormPenutup } from './Formulir.tsx';
+import { FormInfo, FormTampilan, FormTim, FormPengantar, FormPenutup, FormBagianTambahan } from './Formulir.tsx';
 import { FormKover } from './Kover.tsx';
 import { EditorBab } from './bab/EditorBab.tsx';
 import { Anggota } from './Anggota.tsx';
@@ -22,6 +22,7 @@ const MENU: Array<[string, string]> = [
   ['tampilan', 'Tampilan'],
   ['tim', 'Tim penyusun'],
   ['pengantar', 'Kata pengantar'],
+  ['tambahan', 'Bagian tambahan'],
 ];
 const MENU_AKHIR: Array<[string, string]> = [
   ['penutup', 'Penutup'],
@@ -61,6 +62,7 @@ export function Editor({ proyekId, bagian, pengguna }: { proyekId: string; bagia
     case 'tampilan': isi = <FormTampilan />; break;
     case 'tim': isi = <FormTim />; break;
     case 'pengantar': isi = <FormPengantar />; break;
+    case 'tambahan': isi = <FormBagianTambahan />; break;
     case 'penutup': isi = <FormPenutup />; break;
     case 'kover': isi = <FormKover />; break;
     case 'periksa': isi = <Pemeriksaan />; break;

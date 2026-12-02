@@ -367,6 +367,36 @@ describe('ekspor PDF', () => {
     assert.equal(pdf.status, 200);
   });
 
+  test('bagian tambahan, foto, dan tanda tangan pengantar disimpan dan dirender', async () => {
+    const { Jimp } = await import('jimp');
+    const foto = await unggah(admin, 'foto.png', await new Jimp({ width: 300, height: 400, color: 0x888888ff }).getBuffer('image/png'), 'foto');
+    assert.equal(foto.status, 201, JSON.stringify(foto.isi));
+    assert.ok(!foto.isi.pemeriksaan.some((c: any) => /rasio 3:4/.test(c.pesan)));
+    const ttd = await unggah(admin, 'ttd.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><path d="M5 60 C40 0 80 80 195 20" stroke="#000" fill="none"/></svg>', 'tanda-tangan');
+    assert.equal(ttd.status, 201);
+    assert.ok(ttd.isi.pemeriksaan.some((c: any) => /izin pejabat/.test(c.pesan)));
+
+    const p = (await admin.get(`/api/proyek/${proyekId}`)).isi;
+    const salah = await admin.patch(`/api/proyek/${proyekId}`, { versiDasar: p.versi, ubah: { kataPengantar: { ...p.data.kataPengantar, foto: 'aset/tidak-ada.png' } } });
+    assert.equal(salah.status, 422);
+    const tambahan = [
+      { id: 'kontributor', judul: 'Kontributor Data', posisi: 'setelah-tim', blok: [{ tipe: 'daftar', butir: ['Dinas Kesehatan'] }] },
+      { id: 'sk', judul: 'Statistik Kunci', posisi: 'sebelum-bab', blok: [{ tipe: 'paragraf', teks: 'Target RPJMD 2024 – 2029.' }] },
+    ];
+    const r = await admin.patch(`/api/proyek/${proyekId}`, { versiDasar: p.versi, ubah: {
+      kataPengantar: { ...p.data.kataPengantar, foto: foto.isi.aset.jalur, tandaTangan: ttd.isi.aset.jalur },
+      bagianTambahan: tambahan,
+      gaya: { ...p.data.gaya, penomoranTabelGambar: 'per-subbab', gayaTabel: 'tegas' },
+    } });
+    assert.equal(r.status, 200, JSON.stringify(r.isi));
+    const temuan = (await admin.get(`/api/proyek/${proyekId}/periksa`)).isi.temuan;
+    assert.ok(temuan.some((t: any) => t.kode === 'rentang-tahun' && t.lokasi === 'Statistik Kunci'), JSON.stringify(temuan.map((t: any) => t.kode)));
+    // Aset yang dipakai pengantar tidak bisa dihapus.
+    assert.equal((await admin.del(`/api/proyek/${proyekId}/aset/${foto.isi.aset.id}`)).status, 409);
+    const pdf = await admin.post(`/api/proyek/${proyekId}/pdf`, { mode: 'draf' });
+    assert.equal(pdf.status, 200);
+  });
+
   test('ekspor ditolak bila versi berbeda dari yang dilihat', async () => {
     assert.equal((await penulis.post(`/api/proyek/${proyekId}/pdf`, { mode: 'draf', versi: 1 })).status, 409);
   });

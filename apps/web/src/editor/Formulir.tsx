@@ -1,10 +1,11 @@
 // Formulir bagian non-bab: informasi publikasi, tampilan, tim, pengantar, penutup.
-import { galatIsbn, galatIssn, type Gaya, type Metadata, type Pengantar, type PeranTim, type Penutup } from '@publikasi-bps/model';
+import { galatIsbn, galatIssn, idBaru, type BagianTambahan, type Gaya, type Metadata, type Pengantar, type PeranTim, type Penutup } from '@publikasi-bps/model';
 import { boleh } from '../api.ts';
 import { Bagian, Centang, Isian, Kosong, Pilihan } from '../komponen.tsx';
 import { useEditor } from './Editor.tsx';
 import { TeksKaya, paragrafKeDoc, docKeParagraf } from './bab/TeksKaya.tsx';
 import { SuntingBlok } from './bab/SuntingBlok.tsx';
+import { SlotBerkas } from './Kover.tsx';
 
 const opsional = (v: string) => (v.trim() === '' ? undefined : v);
 
@@ -156,9 +157,9 @@ export function FormTampilan() {
         <Pilihan label="Nomor bab" nilai={g.nomorBab ?? 'arab'} nonaktif={nonaktif} onUbah={(v) => set('nomorBab', v)}
           opsi={[['arab', 'Arab (Bab 1, 2, 3)'], ['romawi', 'Romawi (Bab I, II, III)']]} petunjuk="Subbab selalu Arab bertitik: 1.1, 1.1.1." />
         <Pilihan label="Penomoran tabel dan gambar" nilai={g.penomoranTabelGambar ?? 'per-bab'} nonaktif={nonaktif} onUbah={(v) => set('penomoranTabelGambar', v)}
-          opsi={[['per-bab', 'Per bab (Tabel 2.3)'], ['per-buku', 'Urut sepanjang buku (Tabel 7)']]} />
+          opsi={[['per-bab', 'Per bab (Tabel 2.3)'], ['per-subbab', 'Per subbab (Tabel 2.1.3, gaya Dalam Angka)'], ['per-buku', 'Urut sepanjang buku (Tabel 7)']]} />
         <Pilihan label="Gaya tabel" nilai={g.gayaTabel ?? 'monokrom'} nonaktif={nonaktif} onUbah={(v) => set('gayaTabel', v)}
-          opsi={[['monokrom', 'Monokrom bergaris horizontal'], ['warna', 'Bidang warna pada kepala']]} />
+          opsi={[['monokrom', 'Monokrom bergaris horizontal'], ['warna', 'Bidang warna pada kepala'], ['tegas', 'Tegas: kepala berwarna penuh, baris berselang']]} />
       </div>
       <Centang label='Tampilkan label "Bab N" di atas judul bab' nilai={g.labelBab ?? true} nonaktif={nonaktif} onUbah={(v) => set('labelBab', v)} />
     </Bagian>
@@ -225,7 +226,15 @@ function SuntingPengantar({ d, onUbah, nonaktif, kunciGen, judulBisaDiubah }: {
         <Isian label="Bulan dan tahun" nilai={d.bulanTahun} onUbah={(v) => onUbah({ ...d, bulanTahun: v })} wajib nonaktif={nonaktif} placeholder="Februari 2025"
           petunjuk="Paling lama satu bulan sebelum rilis." />
         <Isian label="Jabatan" nilai={d.jabatan} onUbah={(v) => onUbah({ ...d, jabatan: v })} wajib nonaktif={nonaktif} />
-        <Isian label="Nama jelas" nilai={d.nama} onUbah={(v) => onUbah({ ...d, nama: v })} wajib nonaktif={nonaktif} petunjuk="Dicetak tebal, tanpa NIP. Ruang tanda tangan disediakan kosong." />
+        <Isian label="Nama jelas" nilai={d.nama} onUbah={(v) => onUbah({ ...d, nama: v })} wajib nonaktif={nonaktif} petunjuk="Dicetak tebal, tanpa NIP." />
+      </div>
+      <div className="grid-slot">
+        <SlotBerkas judul="Foto (opsional)" jalur={d.foto} penggunaan="foto" nonaktif={nonaktif} kosong="Tanpa foto"
+          keterangan="Foto resmi penanda tangan, ditampilkan 3 × 4 cm di kiri blok tanda tangan."
+          onPilih={(j) => onUbah({ ...d, foto: j })} onHapus={() => onUbah({ ...d, foto: undefined })} />
+        <SlotBerkas judul="Tanda tangan (opsional)" jalur={d.tandaTangan} penggunaan="tanda-tangan" nonaktif={nonaktif} kosong="Ruang tanda tangan dibiarkan kosong"
+          keterangan="Hanya pindaian tanda tangan resmi dengan izin pejabat yang bersangkutan. PNG transparan atau SVG."
+          onPilih={(j) => onUbah({ ...d, tandaTangan: j })} onHapus={() => onUbah({ ...d, tandaTangan: undefined })} />
       </div>
     </>
   );
@@ -313,5 +322,64 @@ export function FormPenutup() {
         {!nonaktif && <button type="button" onClick={() => set({ lampiran: [...lampiran, { judul: '', blok: [] }] })}>+ Tambah lampiran</button>}
       </Bagian>
     </>
+  );
+}
+
+const POSISI_TAMBAHAN: Array<[BagianTambahan['posisi'], string]> = [
+  ['setelah-tim', 'Setelah tim penyusun (mis. Kontributor Data)'],
+  ['setelah-penjelasan-umum', 'Setelah penjelasan umum (mis. Daftar Singkatan)'],
+  ['sebelum-bab', 'Sebelum bab 1, halaman Arab (mis. Statistik Kunci)'],
+];
+const CONTOH_TAMBAHAN: Array<[string, BagianTambahan['posisi']]> = [
+  ['Kontributor Data', 'setelah-tim'],
+  ['Daftar Singkatan', 'setelah-penjelasan-umum'],
+  ['Statistik Kunci', 'sebelum-bab'],
+];
+
+/** Bagian di luar susunan baku: masuk daftar isi, mulai halaman ganjil, tabel/gambar tanpa nomor. */
+export function FormBagianTambahan() {
+  const { toko, k } = useEditor();
+  const nonaktif = !boleh(k.peran, 'penyunting');
+  const daftar = k.data.bagianTambahan ?? [];
+  const gen = `tambahan-${k.generasi.bagianTambahan ?? 0}`;
+  const set = (baru: BagianTambahan[]) => toko.ubah('bagianTambahan', baru.length ? baru : undefined);
+  const ubahSatu = (i: number, p: Partial<BagianTambahan>) => set(daftar.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const tambah = (judul: string, posisi: BagianTambahan['posisi']) => set([...daftar, { id: idBaru(), judul, posisi, blok: [] }]);
+  const geser = (i: number, d: -1 | 1) => {
+    const b = [...daftar];
+    [b[i], b[i + d]] = [b[i + d]!, b[i]!];
+    set(b);
+  };
+  const belumAda = CONTOH_TAMBAHAN.filter(([j]) => !daftar.some((x) => x.judul === j));
+
+  return (
+    <Bagian judul="Bagian tambahan" keterangan="Bagian di luar susunan baku, misalnya Kontributor Data, Daftar Singkatan, atau Statistik Kunci. Tiap bagian mulai di halaman ganjil dan masuk daftar isi. Tabel dan gambarnya tidak bernomor dan tidak masuk daftar tabel/gambar.">
+      {daftar.length === 0 && <Kosong judul="Belum ada bagian tambahan" alasan="Tambahkan Kontributor Data, Daftar Singkatan, Statistik Kunci, atau bagian lain dengan tombol di bawah." />}
+      {daftar.map((t, i) => (
+        <div key={t.id} className="kartu">
+          <div className="baris-judul">
+            <strong>{t.judul || 'Tanpa judul'}</strong>
+            {!nonaktif && (
+              <span className="aksi">
+                <button type="button" disabled={i === 0} onClick={() => geser(i, -1)} aria-label={`Naikkan ${t.judul}`}>↑</button>
+                <button type="button" disabled={i === daftar.length - 1} onClick={() => geser(i, 1)} aria-label={`Turunkan ${t.judul}`}>↓</button>
+                <button type="button" className="bahaya" onClick={() => set(daftar.filter((_, j) => j !== i))}>Hapus bagian</button>
+              </span>
+            )}
+          </div>
+          <div className="grid-isian">
+            <Isian label="Judul" nilai={t.judul} wajib nonaktif={nonaktif} onUbah={(v) => ubahSatu(i, { judul: v })} />
+            <Pilihan label="Letak" nilai={t.posisi} nonaktif={nonaktif} onUbah={(v) => ubahSatu(i, { posisi: v as BagianTambahan['posisi'] })} opsi={POSISI_TAMBAHAN} />
+          </div>
+          <SuntingBlok kunciGen={`${gen}-${t.id}`} blok={t.blok} nonaktif={nonaktif} tanpaNomor onUbah={(blok) => ubahSatu(i, { blok })} />
+        </div>
+      ))}
+      {!nonaktif && (
+        <div className="aksi">
+          {belumAda.map(([j, pos]) => <button key={j} type="button" onClick={() => tambah(j, pos)}>+ {j}</button>)}
+          <button type="button" onClick={() => tambah('', 'setelah-penjelasan-umum')}>+ Bagian lain</button>
+        </div>
+      )}
+    </Bagian>
   );
 }

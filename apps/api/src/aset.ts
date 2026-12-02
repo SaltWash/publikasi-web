@@ -14,7 +14,7 @@ import { z } from 'zod';
 
 export const BATAS_UNGGAH = 25 * 1024 * 1024;
 
-export type Penggunaan = 'kover-depan' | 'kover-belakang' | 'pembatas' | 'gambar' | 'logo';
+export type Penggunaan = 'kover-depan' | 'kover-belakang' | 'pembatas' | 'gambar' | 'logo' | 'foto' | 'tanda-tangan';
 
 export interface InfoBerkas {
   jenis: 'image/png' | 'image/jpeg' | 'image/svg+xml' | 'application/pdf';
@@ -90,6 +90,13 @@ export function periksaBerkas(info: InfoBerkas, penggunaan: Penggunaan, gaya: Ga
     // Bidang teks A4 ±16 cm: 150 ppi ≈ 950 px, 220 ppi ≈ 1.400 px.
     if (info.lebar < 950) c.push({ tingkat: 'saran', pesan: `Lebar gambar ${info.lebar} px; untuk lebar penuh A4 disarankan 950–1.400 px (150–220 ppi) agar tajam di layar` });
     else if (info.lebar > 2600) c.push({ tingkat: 'saran', pesan: `Lebar gambar ${info.lebar} px melebihi kebutuhan layar (±1.400 px untuk lebar penuh A4) dan memperbesar PDF` });
+  } else if (penggunaan === 'foto' && !info.vektor && info.lebar && info.tinggi) {
+    // Foto dicetak 3 × 4 cm: 150 ppi ≈ 180 px lebar.
+    if (info.lebar < 180) c.push({ tingkat: 'saran', pesan: `Lebar foto ${info.lebar} px; untuk 3 × 4 cm disarankan minimal 180 px (150 ppi) agar tidak kabur` });
+    if (Math.abs(info.lebar / info.tinggi / 0.75 - 1) > 0.1) c.push({ tingkat: 'saran', pesan: 'Foto ditampilkan dengan rasio 3:4 (potret); bagian tepi akan dipotong' });
+  }
+  if (penggunaan === 'tanda-tangan') {
+    c.push({ tingkat: 'saran', pesan: 'Unggah hanya pindaian tanda tangan resmi dengan izin pejabat yang bersangkutan. Gunakan PNG berlatar transparan atau SVG agar menyatu dengan halaman' });
   }
   if (penggunaan === 'kover-depan' || penggunaan === 'kover-belakang') {
     c.push({ tingkat: 'saran', pesan: penggunaan === 'kover-depan'
@@ -103,7 +110,7 @@ export function jalurBerkas(dataDir: string, proyekId: string, asetId: string, e
   return path.join(dataDir, 'aset', proyekId, `${asetId}.${ekstensi}`);
 }
 
-const PENGGUNAAN = new Set<Penggunaan>(['kover-depan', 'kover-belakang', 'pembatas', 'gambar', 'logo']);
+const PENGGUNAAN = new Set<Penggunaan>(['kover-depan', 'kover-belakang', 'pembatas', 'gambar', 'logo', 'foto', 'tanda-tangan']);
 
 export function ruteAset(k: Konteks) {
   const r = new Hono<Env>();

@@ -104,3 +104,19 @@ export function polaGaya(teks: string): Array<{ kode: string; pesan: string; kut
   }
   return hasil;
 }
+
+/**
+ * Rentang tahun yang tidak memakai tanda pisah (en dash) tanpa spasi,
+ * mis. "2024 – 2029", "2021-2025", atau "2020 - 2024" (seharusnya "2024–2029").
+ * Mengembalikan pasangan teks asli dan perbaikannya.
+ */
+export function rentangTahunSalah(s: string): { asli: string; benar: string }[] {
+  const hasil: { asli: string; benar: string }[] = [];
+  for (const m of s.matchAll(/\b((?:19|20)\d{2})(\s*[-\u2010\u2011\u2012\u2013\u2014]\s*)((?:19|20)\d{2})\b/gu)) {
+    if (m[2] === '\u2013') continue;
+    // "2023-2024" juga bisa berupa tahun ajaran; tetap disarankan memakai tanda pisah.
+    if (Number(m[3]) <= Number(m[1])) continue;
+    hasil.push({ asli: m[0], benar: `${m[1]}\u2013${m[3]}` });
+  }
+  return hasil;
+}

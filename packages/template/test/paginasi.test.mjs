@@ -37,6 +37,8 @@ function render(ubah = (d) => d, opsi = {}) {
     jumlah: ambil('<jumlah-halaman>')[0],
     indeks: ambil('<isi-indeks>')[0],
     barcode: ambil('<barcode-tercetak>'),
+    nomorTabel: ambil('<nomor-tabel>'),
+    tambahan: ambil('<bagian-tambahan>'),
   };
 }
 
@@ -218,6 +220,66 @@ describe('varian', () => {
     const judul = h.r.judulBagian.map((x) => x.judul);
     assert.ok(!judul.includes('Daftar Tabel'));
     assert.ok(!judul.includes('Daftar Gambar'));
+  });
+});
+
+describe('tata letak gaya Dalam Angka', () => {
+  test('penomoran per subbab: Tabel bab.subbab.urut, termasuk "Lanjutan Tabel"', () => {
+    const h = render((d) => { d.gaya.penomoranTabelGambar = 'per-subbab'; return d; });
+    ujiInvarian(h);
+    assert.deepEqual(h.nomorTabel.map((x) => x.nomor), ['1.2.1', '1.2.2', '2.1.1', '3.1.1', '3.2.1']);
+    assert.ok(h.lanjutan.length >= 1 && h.lanjutan.every((l) => l.nomor === '1.2.2'), JSON.stringify(h.lanjutan));
+  });
+  test('per buku tetap urut tanpa awalan bab', () => {
+    const h = render((d) => { d.gaya.penomoranTabelGambar = 'per-buku'; return d; });
+    assert.deepEqual(h.nomorTabel.map((x) => x.nomor), ['1', '2', '3', '4', '5']);
+  });
+  test('tabel kecil tidak terbelah: pindah utuh ke halaman berikutnya', () => {
+    const h = render((d) => {
+      // Dorong tabel 10 baris di bab 2 ke dekat kaki halaman dengan paragraf pengisi.
+      const isi = d.bab[1].blok;
+      const i = isi.findIndex((b) => b.tipe === 'tabel');
+      const pengisi = Array.from({ length: 8 }, (_, k) => ({ tipe: "paragraf", teks: `Paragraf pengisi ke-${k + 1}. `.repeat(6) }));
+      isi.splice(i, 0, ...pengisi);
+      return d;
+    });
+    ujiInvarian(h);
+    // Satu-satunya tabel yang berlanjut adalah tabel panjang 56 baris di bab 1.
+    assert.ok(h.lanjutan.every((l) => l.nomor === '1.2'), JSON.stringify(h.lanjutan));
+  });
+  test('gaya tabel tegas tetap memenuhi invarian', () => {
+    ujiInvarian(render((d) => { d.gaya.gayaTabel = 'tegas'; return d; }));
+  });
+  test('bagian tambahan di tiga posisi masuk daftar isi dan berurutan benar', () => {
+    const tabel = { tipe: 'tabel', judul: 'Indikator Utama', judulStub: 'Indikator', kepala: [[{ teks: '2024' }, { teks: '2025' }]],
+      baris: [{ stub: 'Penduduk (ribu jiwa)', nilai: [120.5, 122.1] }, { stub: 'TPT (persen)', nilai: [4.1, 3.9] }], desimal: [1, 1], sumber: 'BPS' };
+    const h = render((d) => {
+      d.bagianTambahan = [
+        { id: 'a', judul: 'Kontributor Data', posisi: 'setelah-tim', blok: [{ tipe: 'daftar', butir: ['Dinas Kesehatan', 'Dinas Pendidikan'] }] },
+        { id: 'b', judul: 'Daftar Singkatan', posisi: 'setelah-penjelasan-umum', blok: [{ tipe: 'paragraf', teks: 'BPS: Badan Pusat Statistik' }] },
+        { id: 'c', judul: 'Statistik Kunci', posisi: 'sebelum-bab', blok: [tabel] },
+      ];
+      return d;
+    });
+    ujiInvarian(h);
+    const judul = h.r.judulBagian.map((x) => x.judul);
+    const i = (j) => judul.indexOf(j);
+    assert.ok(i('Kontributor Data') >= 0 && i('Kontributor Data') < i('Kata Pengantar'));
+    assert.ok(i('Penjelasan Umum') < i('Daftar Singkatan') && i('Daftar Singkatan') < i('Statistik Kunci'));
+    assert.ok(i('Statistik Kunci') < i('Kependudukan'));
+    const sk = h.r.judulBagian.find((x) => x.judul === 'Statistik Kunci');
+    assert.equal(sk.hal, h.r.awalIsi, 'Statistik Kunci mulai di halaman Arab 1');
+    // Tabel bagian tambahan tidak bernomor: nomor tabel bab tidak bergeser.
+    assert.deepEqual(h.nomorTabel.map((x) => x.nomor).slice(0, 2), ['1.1', '1.2']);
+    assert.equal(h.tambahan.length, 3);
+  });
+  test('foto dan tanda tangan di kata pengantar', () => {
+    ujiInvarian(render((d) => {
+      d.kataPengantar.foto = 'aset/gbr-ipm.svg';
+      d.kataPengantar.tandaTangan = 'aset/gbr-tpt.svg';
+      d.sambutan = { ...d.kataPengantar, nama: 'Pemberi Sambutan (contoh)', foto: 'aset/gbr-penduduk.svg' };
+      return d;
+    }));
   });
 });
 

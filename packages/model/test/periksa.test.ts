@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  galatIsbn, galatIssn, istilahAsingTegak, KANTOR_KETAPANG, metadataSeri, kalimat, kalimatPanjang, periksa, polaGaya, publikasiBaru, salahKapital,
+  galatIsbn, galatIssn, istilahAsingTegak, KANTOR_KETAPANG, metadataSeri, kalimat, kalimatPanjang, periksa, polaGaya, publikasiBaru, rentangTahunSalah, salahKapital,
   type Publikasi,
 } from '../src/index.ts';
 
@@ -131,5 +131,28 @@ describe('seri publikasi dan profil kantor', () => {
     // Judul Kecamatan Dalam Angka dengan akhiran kabupaten saja → saran.
     p.meta.wilayah = 'Kecamatan Delta Pawan';
     assert.ok(periksa(p, { kantor: K }).some((t) => t.kode === 'kode-wilayah-katalog'));
+  });
+});
+
+describe('rentang tahun', () => {
+  test('spasi di sekitar tanda pisah atau tanda hubung → saran tanda pisah tanpa spasi', () => {
+    assert.deepEqual(rentangTahunSalah('RPJMD 2024 – 2029'), [{ asli: '2024 – 2029', benar: '2024–2029' }]);
+    assert.deepEqual(rentangTahunSalah('Periode 2021-2025').map((x) => x.benar), ['2021–2025']);
+    assert.deepEqual(rentangTahunSalah('2020 - 2024'), [{ asli: '2020 - 2024', benar: '2020–2024' }]);
+    assert.deepEqual(rentangTahunSalah('Tahun 2024–2029'), []);
+    assert.deepEqual(rentangTahunSalah('Nomor 1102001-6106'), [], 'bukan tahun');
+    assert.deepEqual(rentangTahunSalah('kode 2025-2001'), [], 'tahun akhir lebih kecil: bukan rentang');
+  });
+  test('terdeteksi di tahun judul, judul tabel, kepala tabel, dan bagian tambahan', () => {
+    const p = publikasiBaru({ judul: 'Statistik Daerah', wilayah: 'Kabupaten Ketapang', tahunJudul: '2020 - 2024', tahunTerbit: 2025, penerbit: 'Badan Pusat Statistik Kabupaten Ketapang' });
+    const tabel = { tipe: 'tabel' as const, judul: 'Jumlah Penduduk Kabupaten Ketapang, 2021-2025', judulStub: 'Kecamatan',
+      kepala: [[{ teks: '2021 – 2023' }]], baris: [{ stub: 'Delta Pawan', nilai: [1] }], sumber: 'BPS' };
+    p.bab = [{ id: 'b1', judul: 'Kependudukan', blok: [tabel] }];
+    p.bagianTambahan = [{ id: 't1', judul: 'Statistik Kunci', posisi: 'sebelum-bab', blok: [{ tipe: 'paragraf', teks: 'Rata-rata 2019 -2023.' }] }];
+    const lok = periksa(p).filter((t) => t.kode === 'rentang-tahun').map((t) => t.lokasi);
+    assert.ok(lok.includes('Metadata › tahunJudul'), JSON.stringify(lok));
+    assert.ok(lok.some((l) => l.endsWith('Tabel 1')));
+    assert.ok(lok.some((l) => l.endsWith('kepala')));
+    assert.ok(lok.includes('Statistik Kunci'));
   });
 });

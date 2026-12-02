@@ -46,8 +46,10 @@ export const Gaya = z.object({
   /** §4.3: footer, margin luar, atau header (kurang lazim). */
   posisiFolio: z.enum(['footer', 'margin-luar', 'header']).optional(),
   nomorBab: z.enum(['arab', 'romawi']).optional(),
-  penomoranTabelGambar: z.enum(['per-bab', 'per-buku']).optional(),
-  gayaTabel: z.enum(['monokrom', 'warna']).optional(),
+  /** per-bab: Tabel 2.3; per-subbab: Tabel 2.1.3 (bab.subbab.urut, seperti Dalam Angka); per-buku: Tabel 7. */
+  penomoranTabelGambar: z.enum(['per-bab', 'per-subbab', 'per-buku']).optional(),
+  /** monokrom: garis horizontal; warna: kepala berlatar lembut; tegas: kepala berwarna penuh, teks putih, baris berselang. */
+  gayaTabel: z.enum(['monokrom', 'warna', 'tegas']).optional(),
   labelBab: z.boolean().optional(),
 });
 
@@ -112,6 +114,10 @@ export const Pengantar = z.object({
   jabatan: teksPendek,
   /** Nama jelas tanpa NIP; dicetak tebal. */
   nama: teksPendek,
+  /** Foto penanda tangan (opsional), ditampilkan di samping teks. */
+  foto: jalurAset.optional(),
+  /** Tanda tangan pindaian resmi (opsional; hanya dengan izin pejabat yang bersangkutan). */
+  tandaTangan: jalurAset.optional(),
 });
 
 // --- Blok isi ---------------------------------------------------------------
@@ -211,6 +217,20 @@ export const Penutup = z.object({
   lampiran: z.array(Lampiran).max(200).optional(),
 });
 
+// --- Bagian tambahan -----------------------------------------------------------
+
+/**
+ * Bagian bebas di luar susunan baku, mis. Kontributor Data (setelah tim),
+ * Daftar Singkatan (setelah penjelasan umum), atau Statistik Kunci (sebelum bab 1,
+ * bernomor Arab). Masuk daftar isi; tabel/gambarnya tidak bernomor.
+ */
+export const BagianTambahan = z.object({
+  id: z.string().min(1).max(64),
+  judul: teksPendek,
+  posisi: z.enum(['setelah-tim', 'setelah-penjelasan-umum', 'sebelum-bab']),
+  blok: z.array(Blok).max(2000),
+});
+
 // --- Publikasi --------------------------------------------------------------
 
 export const Publikasi = z.object({
@@ -225,6 +245,7 @@ export const Publikasi = z.object({
   abstraksi: z.array(Teks).max(100).optional(),
   /** Tampilkan Penjelasan Umum berisi legenda simbol baku §4.4.2. */
   penjelasanUmum: z.boolean().optional(),
+  bagianTambahan: z.array(BagianTambahan).max(20).optional(),
   bab: z.array(Bab).max(100),
   penutup: Penutup.optional(),
 });
@@ -243,6 +264,7 @@ export type BlokTabel = z.infer<typeof BlokTabel>;
 export type BlokGambar = z.infer<typeof BlokGambar>;
 export type BlokGrafik = z.infer<typeof BlokGrafik>;
 export type Bab = z.infer<typeof Bab>;
+export type BagianTambahan = z.infer<typeof BagianTambahan>;
 export type Penutup = z.infer<typeof Penutup>;
 export type Publikasi = z.infer<typeof Publikasi>;
 
@@ -253,6 +275,11 @@ export function asetDirujuk(p: Publikasi): Set<string> {
   if (p.kover?.depan) s.add(p.kover.depan);
   if (p.kover?.belakang) s.add(p.kover.belakang);
   if (p.logoBps) s.add(p.logoBps);
+  for (const x of [p.kataPengantar, p.sambutan]) {
+    if (x?.foto) s.add(x.foto);
+    if (x?.tandaTangan) s.add(x.tandaTangan);
+  }
+  p.bagianTambahan?.forEach((b) => blok(b.blok));
   for (const b of p.bab) {
     if (b.pembatas) s.add(b.pembatas);
     blok(b.balikPembatas);

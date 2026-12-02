@@ -191,6 +191,37 @@ test('kover: unduh panduan kover; barcode menunggu ISSN/ISBN', async () => {
   expect(fs.readFileSync((await unduhan.path())!).subarray(0, 5).toString()).toBe('%PDF-');
 });
 
+test('bagian tambahan: Statistik Kunci sebelum bab 1, tersimpan', async () => {
+  await admin.getByRole('link', { name: 'Bagian tambahan' }).click();
+  await expect(admin.getByText('Belum ada bagian tambahan')).toBeVisible();
+  await admin.getByRole('button', { name: '+ Statistik Kunci' }).click();
+  const kartu = admin.locator('.kartu').filter({ hasText: 'Statistik Kunci' });
+  await expect(kartu.getByLabel('Letak')).toHaveValue('sebelum-bab');
+  const narasi = kartu.getByRole('textbox', { name: 'Narasi' });
+  await narasi.click();
+  await admin.keyboard.type('Ringkasan indikator utama Kabupaten Ketapang.');
+  await expect(admin.getByRole('button', { name: '+ Statistik Kunci' })).toHaveCount(0);
+  await tersimpan(admin);
+  const t = (await dataProyek(admin)).bagianTambahan;
+  expect(t).toHaveLength(1);
+  expect(t[0]).toMatchObject({ judul: 'Statistik Kunci', posisi: 'sebelum-bab', blok: [{ tipe: 'paragraf', teks: 'Ringkasan indikator utama Kabupaten Ketapang.' }] });
+});
+
+test('kata pengantar: tanda tangan pindaian diunggah ke slotnya', async () => {
+  await admin.getByRole('link', { name: 'Kata pengantar' }).click();
+  const slot = admin.locator('.slot-berkas').filter({ hasText: 'Tanda tangan (opsional)' }).first();
+  await expect(slot.getByText('Ruang tanda tangan dibiarkan kosong')).toBeVisible();
+  await slot.getByRole('button', { name: 'Unggah atau pilih' }).click();
+  const dialog = admin.getByRole('dialog', { name: 'Pilih atau unggah berkas' });
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'ttd.svg', mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><path d="M5 60 C40 0 80 80 195 20" stroke="#000" fill="none"/></svg>') });
+  await expect(dialog.getByText(/izin pejabat/).first()).toBeVisible();
+  await dialog.getByRole('button', { name: 'Gunakan berkas ini' }).click();
+  await expect(dialog).toBeHidden();
+  await tersimpan(admin);
+  expect((await dataProyek(admin)).kataPengantar.tandaTangan).toMatch(/^aset\/[0-9a-f-]+\.svg$/);
+});
+
 test('admin membuat akun penulis dan menambahkannya sebagai anggota', async () => {
   await admin.goto('/');
   await admin.getByRole('button', { name: 'Kelola pengguna' }).click();

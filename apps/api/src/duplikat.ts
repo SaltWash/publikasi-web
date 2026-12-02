@@ -65,6 +65,7 @@ export function ruteDuplikat(k: Konteks) {
     }
     if (o.kosongkanAngka) {
       data.bab = data.bab.map((b) => ({ ...b, blok: kosongkanAngka(b.blok)!, balikPembatas: kosongkanAngka(b.balikPembatas) }));
+      if (data.bagianTambahan) data.bagianTambahan = data.bagianTambahan.map((t) => ({ ...t, blok: kosongkanAngka(t.blok)! }));
       if (data.penutup?.lampiran) data.penutup.lampiran = data.penutup.lampiran.map((l) => ({ ...l, blok: kosongkanAngka(l.blok)! }));
     }
 

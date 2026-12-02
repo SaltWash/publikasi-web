@@ -3,7 +3,7 @@
 // "saran" adalah saran penyajian. Ekspor final tetap boleh setelah konfirmasi.
 import type { Blok, Gaya, Publikasi, Teks } from './schema.ts';
 import type { ProfilKantor } from './seri.ts';
-import { ISTILAH_ASING, istilahAsingTegak, kalimatPanjang, polaGaya, salahKapital } from './gaya-bahasa.ts';
+import { ISTILAH_ASING, istilahAsingTegak, kalimatPanjang, polaGaya, rentangTahunSalah, salahKapital } from './gaya-bahasa.ts';
 
 export interface Temuan {
   kode: string;
@@ -112,6 +112,13 @@ export function periksa(p: Publikasi, opsi: { kantor?: ProfilKantor } = {}): Tem
       }
     }
   }
+  const periksaRentang = (teks: string, lokasi: string) => {
+    for (const r of rentangTahunSalah(teks)) {
+      tambah({ kode: 'rentang-tahun', tingkat: 'saran', lokasi, pesan: `Rentang tahun ditulis dengan tanda pisah tanpa spasi: "${r.asli}" → "${r.benar}"`, rujukan: 'PUEBI; Pedoman §4.2.1' });
+    }
+  };
+  periksaRentang(m.tahunJudul, 'Metadata › tahunJudul');
+  periksaRentang(m.judul, 'Metadata › judul');
   if (/\btahun\b/i.test(m.tahunJudul)) tambah({ kode: 'kata-tahun', tingkat: 'wajib', lokasi: 'Metadata › tahunJudul', pesan: 'Kata "Tahun" dihilangkan dari tahun judul', rujukan: 'Pedoman §4.2.1 hlm. 60' });
 
   // --- Kover (Bab 4.2) ------------------------------------------------------
@@ -129,6 +136,7 @@ export function periksa(p: Publikasi, opsi: { kantor?: ProfilKantor } = {}): Tem
     for (const k of kalimatPanjang(s)) {
       tambah({ kode: 'kalimat-panjang', tingkat: 'saran', lokasi, pesan: `Kalimat ${k.split(/\s+/).length} kata (lebih dari ±4 baris); pecah menjadi beberapa kalimat: "${k.slice(0, 70)}…"`, rujukan: RUJUKAN_GAYA });
     }
+    periksaRentang(s, lokasi);
     for (const x of polaGaya(s)) tambah({ kode: x.kode, tingkat: 'saran', lokasi, pesan: `${x.pesan}: "${x.kutipan}"`, rujukan: RUJUKAN_GAYA });
     for (const a of istilahAsingTegak(t)) {
       tambah({ kode: 'istilah-asing', tingkat: 'saran', lokasi, pesan: `Istilah asing "${a}" tidak dicetak miring; gunakan padanan "${ISTILAH_ASING[a]}" atau miringkan`, rujukan: 'Pedoman hlm. 14–15' });
@@ -161,6 +169,8 @@ export function periksa(p: Publikasi, opsi: { kantor?: ProfilKantor } = {}): Tem
         });
         if (/(,\s*|\b)(Tahun|Bulan)\s+(\d{4}|Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)\b/.test(b.judul)) tambah({ kode: 'judul-label-waktu', tingkat: 'saran', lokasi: lok, pesan: 'Hindari kata "Tahun/Bulan" sebagai label waktu pada judul tabel', rujukan: 'Pedoman §4.4.1' });
         periksaJudul(b.judul, lok);
+        periksaRentang(b.judul, lok);
+        b.kepala.flat().forEach((c) => periksaRentang(c.teks, `${lok} › kepala`));
         if (b.baris.some((r) => r.nilai.some((v) => typeof v === 'string' && SIMBOL.has(v.trim())))) pakaiSimbol = true;
         const kunciJudul = b.judul.trim().toLowerCase();
         if (kunciJudul && judulTabel.has(kunciJudul)) tambah({ kode: 'judul-ganda', tingkat: 'saran', lokasi: lok, pesan: `Judul sama dengan ${judulTabel.get(kunciJudul)}; bedakan apa, di mana, atau kapan` });
@@ -170,6 +180,7 @@ export function periksa(p: Publikasi, opsi: { kantor?: ProfilKantor } = {}): Tem
         const lok = `${lokasiInduk} › Gambar ${g}`;
         if (/\.\s*$/.test(b.judul)) tambah({ kode: 'judul-titik', tingkat: 'wajib', lokasi: lok, pesan: 'Judul gambar tidak diakhiri titik', rujukan: 'Pedoman §4.4.3' });
         periksaJudul(b.judul, lok);
+        periksaRentang(b.judul, lok);
         if (!b.alt?.trim()) tambah({ kode: 'teks-alternatif', tingkat: 'saran', lokasi: lok, pesan: 'Teks alternatif kosong; pembaca layar hanya mendapat judul. Jelaskan isi gambar (temuan utama peta/infografis)' });
       } else if (b.tipe === 'grafik') {
         g++;
@@ -177,6 +188,7 @@ export function periksa(p: Publikasi, opsi: { kantor?: ProfilKantor } = {}): Tem
         if (!b.judul.trim()) tambah({ kode: 'grafik-judul', tingkat: 'wajib', lokasi: lok, pesan: 'Grafik belum berjudul' });
         if (/\.\s*$/.test(b.judul)) tambah({ kode: 'judul-titik', tingkat: 'wajib', lokasi: lok, pesan: 'Judul gambar tidak diakhiri titik', rujukan: 'Pedoman §4.4.3' });
         if (b.judul.trim()) periksaJudul(b.judul, lok);
+        periksaRentang(b.judul, lok);
         b.seri.forEach((sr) => {
           if (sr.nilai.length !== b.kategori.length) tambah({ kode: 'grafik-seri', tingkat: 'wajib', lokasi: `${lok} › ${sr.nama}`, pesan: `Seri berisi ${sr.nilai.length} nilai, kategori ${b.kategori.length}` });
         });
@@ -193,6 +205,7 @@ export function periksa(p: Publikasi, opsi: { kantor?: ProfilKantor } = {}): Tem
     if (b.judul.length > 55) tambah({ kode: 'running-title', tingkat: 'saran', lokasi: `Bab ${i + 1}`, pesan: `Judul bab ${b.judul.length} karakter; terlalu panjang untuk running title, pertimbangkan judul yang lebih ringkas` });
   });
   p.penutup?.lampiran?.forEach((l, i) => periksaBlok(l.blok, `Lampiran ${i + 1}`));
+  p.bagianTambahan?.forEach((t) => periksaBlok(t.blok, t.judul || 'Bagian tambahan'));
   if (pakaiSimbol && !p.penjelasanUmum) tambah({ kode: 'penjelasan-umum', tingkat: 'saran', lokasi: 'Bagian awal', pesan: 'Tabel memakai simbol baku (..., –, NA, *, dll.); aktifkan Penjelasan Umum agar artinya dijelaskan', rujukan: 'Pedoman §4.4.2' });
 
   // --- Penutup -------------------------------------------------------------

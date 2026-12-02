@@ -110,7 +110,7 @@
   let ukuran = g.at("ukuranTeksPt", default: if W < 16cm { 9.5 } else { 10.5 }) * 1pt
   let aksen = if g.at("warnaAksen", default: none) != none { rgb(g.warnaAksen) } else { rgb("#1f5fa8") }
   let gaya-tabel = g.at("gayaTabel", default: "monokrom")
-  let per-bab = g.at("penomoranTabelGambar", default: "per-bab") == "per-bab"
+  let mode-nomor = g.at("penomoranTabelGambar", default: "per-bab")
   let fmt-bab = n => if g.at("nomorBab", default: "arab") == "romawi" { numbering("I", n) } else { str(n) }
   let label-bab = g.at("labelBab", default: true)
   let posisi-folio = g.at("posisiFolio", default: "footer")
@@ -217,6 +217,11 @@
     block(below: 1.6em, it.body)
   }
   show heading.where(level: 2): it => {
+    // Penomoran per subbab: nomor urut tabel/gambar mulai lagi di tiap subbab.
+    if mode-nomor == "per-subbab" and it.numbering != none {
+      counter(figure.where(kind: table)).update(0)
+      counter(figure.where(kind: image)).update(0)
+    }
     set text(size: ukuran * 1.3, weight: "bold")
     block(above: 1.8em, below: 1em, sticky: true, {
       if it.numbering != none { counter(heading).display(it.numbering); h(0.8em) }
@@ -238,8 +243,15 @@
     })
   }
 
-  // Tabel dan gambar: nomor Arab per bab atau per buku, tanpa titik akhir.
-  set figure(numbering: n => if per-bab { str(bab-ctr.get().first()) + "." + str(n) } else { str(n) })
+  // Tabel dan gambar: nomor Arab per bab (2.3), per subbab (2.1.3) atau per buku (7),
+  // tanpa titik akhir. Dipanggil dalam context; loc = letak tabel/gambar.
+  let awalan-nomor(loc) = {
+    if mode-nomor == "per-buku" { return "" }
+    let b = str(bab-ctr.at(loc).first())
+    let s = counter(heading).at(loc).at(1, default: 0)
+    if mode-nomor == "per-subbab" and s > 0 { b + "." + str(s) + "." } else { b + "." }
+  }
+  set figure(numbering: n => awalan-nomor(here()) + str(n))
   set figure(gap: 0.7em)
   show figure.where(kind: table): set figure.caption(position: top)
   show figure.where(kind: table): set block(breakable: true)
@@ -291,8 +303,9 @@
     let desimal = b.at("desimal", default: ())
     let lebar = b.at("lebarKolom", default: none)
     let kolom = if lebar != none { lebar.map(x => x * 1fr) } else { (2.6fr,) + (1fr,) * n-data }
-    let warna = gaya-tabel == "warna"
-    let isi-kepala = if warna { aksen.lighten(85%) } else { none }
+    let tegas = gaya-tabel == "tegas"
+    let isi-kepala = if gaya-tabel == "warna" { aksen.lighten(85%) } else if tegas { aksen } else { none }
+    let teks-kepala(x) = if tegas { text(fill: white, weight: "bold", x) } else { x }
     let garis-tebal = 0.8pt + black
     let garis-tipis = 0.5pt + black
 
@@ -310,24 +323,26 @@
     let sel-kepala = ()
     for (i, baris) in kepala.enumerate() {
       if i == 0 {
-        sel-kepala.push(table.cell(rowspan: n-baris-kepala, align: left + horizon, fill: isi-kepala, [#b.judulStub]))
+        sel-kepala.push(table.cell(rowspan: n-baris-kepala, align: left + horizon, fill: isi-kepala, teks-kepala[#b.judulStub]))
       }
       for c in baris {
         sel-kepala.push(table.cell(
           colspan: c.at("rentangKolom", default: 1), rowspan: c.at("rentangBaris", default: 1),
-          align: center + horizon, fill: isi-kepala, [#c.teks]))
+          align: center + horizon, fill: isi-kepala, teks-kepala[#c.teks]))
       }
     }
 
     let sel-isi = ()
-    for r in (if baris == auto { b.baris } else { baris }) {
+    for (j, r) in (if baris == auto { b.baris } else { baris }).enumerate() {
       let tb = r.at("tebal", default: false)
+      // Gaya tegas: baris berselang dan baris jumlah (tebal) berlatar.
+      let latar = if not tegas { none } else if tb { aksen.lighten(72%) } else if calc.odd(j) { aksen.lighten(92%) } else { none }
       let st = pad(left: r.at("tingkat", default: 0) * 1em, teks(r.stub))
-      sel-isi.push(table.cell(align: left, if tb { strong(st) } else { st }))
+      sel-isi.push(table.cell(align: left, fill: latar, if tb { strong(st) } else { st }))
       for (i, v) in r.nilai.enumerate() {
         let s = format-angka(v, desimal: desimal.at(i, default: none))
         // Rata kanan; bila uraian stub lebih dari satu baris, angka sejajar baris terakhir.
-        sel-isi.push(table.cell(align: right + bottom, inset: (right: 1.1em, rest: 0.42em), if tb { strong(s) } else { s }))
+        sel-isi.push(table.cell(align: right + bottom, fill: latar, inset: (right: 1.1em, rest: 0.42em), if tb { strong(s) } else { s }))
       }
     }
 
@@ -335,9 +350,7 @@
       let awal = query(selector(<awal-tabel>).before(here()))
       if awal.len() > 0 and awal.last().location().page() != here().page() {
         let loc = awal.last().location()
-        let nomor = if per-bab {
-          str(bab-ctr.at(loc).first()) + "." + str(counter(figure.where(kind: table)).at(loc).first())
-        } else { str(counter(figure.where(kind: table)).at(loc).first()) }
+        let nomor = awalan-nomor(loc) + str(counter(figure.where(kind: table)).at(loc).first())
         pad(bottom: 0.55em, text(font: font-judul, weight: "bold", fill: aksen, size: ukuran * 0.92)[Lanjutan Tabel #nomor])
         [#metadata((nomor: nomor, hal: here().page()))<lanjutan-tabel>]
       }
@@ -357,8 +370,8 @@
           ..sel-kepala,
           ..garis-kelompok,
           table.hline(stroke: garis-tipis),
-          ..range(1, n-kol + 1).map(i => table.cell(align: center, fill: isi-kepala,
-            text(size: ukuran * 0.74, style: "italic")[(#i)])),
+          ..range(1, n-kol + 1).map(i => table.cell(align: center, fill: if tegas { aksen.lighten(25%) } else { isi-kepala },
+            text(size: ukuran * 0.74, style: "italic", fill: if tegas { white } else { black })[(#i)])),
           table.hline(stroke: garis-tipis),
         ),
         ..sel-isi,
@@ -368,15 +381,25 @@
 
     let berjudul = bernomor and bagian != "lanjut"
     let badan = {
-      if berjudul and not ukur [#metadata("awal-tabel")<awal-tabel>]
+      if berjudul and not ukur {
+        [#metadata("awal-tabel")<awal-tabel>]
+        context [#metadata((nomor: awalan-nomor(here()) + str(counter(figure.where(kind: table)).get().first()), judul: b.judul, hal: here().page()))<nomor-tabel>]
+      }
       t
       if dengan-catatan { catatan-sumber(b) }
     }
-    if berjudul {
+    let hasil = if berjudul {
       figure(kind: table, supplement: [Tabel], caption: [#b.judul], badan)
     } else {
       block(width: 100%, badan)
     }
+    // Tabel yang muat dalam satu halaman tidak dibelah: pindah utuh ke halaman berikutnya.
+    if bagian == "utuh" and not ukur {
+      context {
+        let h = measure(block(width: lebar-teks, hasil)).height
+        if h <= tinggi-teks - ukuran { block(breakable: false, hasil) } else { hasil }
+      }
+    } else { hasil }
   }
 
   // Tabel lanskap: halaman diputar; bila lebih dari satu halaman, baris dibagi
@@ -876,15 +899,25 @@
     judul-bagian(judul)
     for p in d.paragraf { par(teks(p)) }
     v(1.8em)
-    align(right, block(width: 60%, {
+    let foto = d.at("foto", default: none)
+    let ttd = d.at("tandaTangan", default: none)
+    let blok-ttd = block(width: 100%, breakable: false, {
       set par(justify: false)
       align(left, {
         [#d.at("tempat", default: meta.penerbit.kota), #d.bulanTahun]; linebreak()
         [#d.jabatan]
-        v(2.4cm) // ruang tanda tangan; tidak disimulasikan
+        // Tanda tangan pindaian (bila ada); bila tidak, ruang kosong untuk tanda tangan.
+        if ttd != none {
+          block(height: 2.4cm, above: 0.3em, below: 0.3em, image(aset(ttd), height: 2.2cm, fit: "contain", alt: "Tanda tangan " + d.nama))
+        } else { v(2.4cm) }
         strong(d.nama)
       })
-    }))
+    })
+    block(breakable: false, grid(columns: (1fr, 60%), column-gutter: 1em, align: (left + bottom, left + bottom),
+      if foto != none {
+        box(width: 3cm, height: 4cm, clip: true, image(aset(foto), width: 3cm, height: 4cm, fit: "cover", alt: "Foto " + d.nama))
+      },
+      blok-ttd))
   }
 
   let penjelasan-umum() = {
@@ -921,6 +954,17 @@
     if folio-pertama [#metadata("awal-folio")<awal-folio>]
     isi
     m-akhir
+  }
+
+  // Bagian tambahan (Kontributor Data, Daftar Singkatan, Statistik Kunci, ...):
+  // masuk daftar isi; tabel, gambar, dan subjudulnya tidak bernomor.
+  let tambahan = data.at("bagianTambahan", default: none)
+  if tambahan == none { tambahan = () }
+  let tambahan-di(posisi) = tambahan.filter(t => t.posisi == posisi)
+  let isi-tambahan(t) = {
+    judul-bagian(t.judul)
+    [#metadata((judul: t.judul, posisi: t.posisi))<bagian-tambahan>]
+    for b in t.blok { blok(b, bernomor: false) }
   }
 
   // ===========================================================================
@@ -983,6 +1027,10 @@
 
   // Bagian awal berikutnya, masing-masing mulai halaman ganjil.
   let pertama = true
+  for t in tambahan-di("setelah-tim") {
+    komponen(isi-tambahan(t), folio-pertama: pertama)
+    pertama = false
+  }
   if data.at("sambutan", default: none) != none {
     komponen(pengantar(data.sambutan, data.sambutan.at("judul", default: "Kata Sambutan")), folio-pertama: pertama)
     pertama = false
@@ -1002,17 +1050,30 @@
     komponen({ judul-bagian("Daftar Lampiran"); outline(title: none, target: heading.where(level: 2).and(<lampiran>)) })
   }
   if data.at("penjelasanUmum", default: false) { komponen(penjelasan-umum()) }
+  for t in tambahan-di("setelah-penjelasan-umum") { komponen(isi-tambahan(t)) }
 
   // --- Isi: mulai halaman Arab 1 di halaman ganjil ---------------------------
   pagebreak(to: "odd", weak: true)
   counter(page).update(1)
   [#metadata("awal-isi")<awal-isi>]
 
+  // Bagian sebelum bab 1 (mis. Statistik Kunci): halaman Arab, mulai ganjil.
+  for (j, t) in tambahan-di("sebelum-bab").enumerate() {
+    if j > 0 { pagebreak(to: "odd", weak: true) }
+    m-mulai
+    m-awal-bab
+    isi-tambahan(t)
+    m-akhir
+  }
+  let ada-sebelum-bab = tambahan-di("sebelum-bab").len() > 0
+
   for (i, bab) in data.bab.enumerate() {
-    if i > 0 { pagebreak(to: "odd", weak: true) }
+    if i > 0 or ada-sebelum-bab { pagebreak(to: "odd", weak: true) }
     bab-ctr.step()
-    counter(figure.where(kind: table)).update(0)
-    counter(figure.where(kind: image)).update(0)
+    if mode-nomor != "per-buku" {
+      counter(figure.where(kind: table)).update(0)
+      counter(figure.where(kind: image)).update(0)
+    }
     let judul-bab = heading(level: 1, outlined: true, bookmarked: true, bab.judul)
     m-mulai
 

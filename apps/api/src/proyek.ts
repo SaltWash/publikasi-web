@@ -10,7 +10,7 @@ import path from 'node:path';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import {
-  Publikasi, Bab, Blok, Gaya, Metadata, PeranTim, Pengantar, Penutup, Teks,
+  Publikasi, Bab, BagianTambahan, Blok, Gaya, Metadata, PeranTim, Pengantar, Penutup, Teks,
   asetDirujuk, idBaru, metadataSeri, publikasiBaru, SERI,
 } from '@publikasi-bps/model';
 import type { Db } from './db.ts';
@@ -110,6 +110,7 @@ const Ubahan = z.object({
   kataPengantar: Pengantar.optional(),
   abstraksi: z.array(Teks).nullable().optional(),
   penjelasanUmum: z.boolean().optional(),
+  bagianTambahan: z.array(BagianTambahan).nullable().optional(),
   penutup: Penutup.nullable().optional(),
 }).strict();
 
