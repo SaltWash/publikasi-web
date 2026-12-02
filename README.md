@@ -1,5 +1,7 @@
 # Publikasi BPS
 
+*simplify the makings of publication in BPS Ketapang*
+
 Aplikasi web untuk menyusun publikasi BPS sesuai **Pedoman Pembuatan Publikasi BPS 2023**.
 Pengguna hanya mengisi konten; ukuran kertas, margin, penomoran halaman, urutan bagian,
 dan aturan wajib lainnya diterapkan otomatis oleh template Typst. Publikasi diterbitkan
