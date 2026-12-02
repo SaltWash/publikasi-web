@@ -5,13 +5,16 @@
 //   NODE_ENV=production  cookie Secure, pesan galat ringkas
 //   PENDAFTARAN_TERBUKA=1  siapa pun boleh mendaftar
 //   PERCAYAI_PROXY=1       pakai X-Forwarded-For untuk IP klien
+import fs from 'node:fs';
 import path from 'node:path';
 import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
 import { AntreanRender } from '@publikasi-bps/render/antrean';
 import { bukaDb } from './db.ts';
 import { buatAplikasi } from './app.ts';
 
 const dataDir = path.resolve(process.env.DATA_DIR ?? 'data');
+fs.mkdirSync(path.join(dataDir, 'pglite'), { recursive: true });
 const db = await bukaDb({ url: process.env.DATABASE_URL, dataDir: process.env.DATABASE_URL ? undefined : path.join(dataDir, 'pglite') });
 const perender = new AntreanRender();
 const app = buatAplikasi({
@@ -22,6 +25,13 @@ const app = buatAplikasi({
   pendaftaranTerbuka: process.env.PENDAFTARAN_TERBUKA === '1',
   percayaiProxy: process.env.PERCAYAI_PROXY === '1',
 });
+
+// Produksi: sajikan hasil build web (apps/web/dist) dari server yang sama.
+const distWeb = path.resolve(import.meta.dirname, '../../web/dist');
+if (fs.existsSync(distWeb)) {
+  app.use('/*', serveStatic({ root: path.relative(process.cwd(), distWeb) }));
+  app.get('*', async (c, next) => (c.req.path.startsWith('/api/') ? next() : c.html(fs.readFileSync(path.join(distWeb, 'index.html'), 'utf8'))));
+}
 
 const port = Number(process.env.PORT ?? 8787);
 const server = serve({ fetch: app.fetch, port }, () => console.log(`API berjalan di http://localhost:${port}`));

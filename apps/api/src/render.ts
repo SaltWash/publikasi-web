@@ -26,7 +26,8 @@ export function ruteRender(k: Konteks) {
     const id = c.req.param('id');
     await aksesProyek(k.db, id, c.var.pengguna, 'pembaca');
     const o = await bacaJson(c, z.object({
-      mode: z.enum(['draf', 'final']).default('draf'),
+      // pratinjau: seperti final tanpa tanda air dan tanpa validator.
+      mode: z.enum(['draf', 'final', 'pratinjau']).default('draf'),
       /** Lanjutkan ekspor final walaupun ada temuan wajib. */
       konfirmasi: z.boolean().default(false),
       /** Versi yang diharapkan; mencegah mengekspor konten yang berbeda dari yang dilihat pengguna. */
@@ -44,7 +45,7 @@ export function ruteRender(k: Konteks) {
 
     let hasil;
     try {
-      hasil = await k.perender.render(await berkasRender(k, id, p!.data), { mode: o.mode });
+      hasil = await k.perender.render(await berkasRender(k, id, p!.data), { mode: o.mode === 'draf' ? 'draf' : 'final' });
     } catch (e: any) {
       throw new Galat(500, 'Gagal menyusun PDF', k.produksi ? undefined : { diagnostik: e.diagnostik ?? e.message });
     }
@@ -56,7 +57,7 @@ export function ruteRender(k: Konteks) {
       }
     }
 
-    const nama = `${judulLengkap(p!.data)}${o.mode === 'draf' ? ' (draf)' : ''}.pdf`;
+    const nama = `${judulLengkap(p!.data)}${o.mode === 'final' ? '' : ` (${o.mode})`}.pdf`;
     return c.body(new Uint8Array(hasil.pdf), 200, {
       'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="${nama.replace(/[^\w .()-]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(nama)}`,

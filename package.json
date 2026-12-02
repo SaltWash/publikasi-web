@@ -10,7 +10,9 @@
     "contoh": "node tools/buat-contoh.mjs examples/contoh && node tools/render.mjs examples/contoh out/contoh.pdf",
     "api": "npm run dev -w @publikasi-bps/api",
     "test": "node --test packages/*/test/*.test.mjs && npm test -w @publikasi-bps/api",
-    "cek": "tsc --noEmit -p packages/model && tsc --noEmit -p apps/api"
+    "cek": "tsc --noEmit -p packages/model && tsc --noEmit -p apps/api && tsc --noEmit -p apps/web",
+    "web": "npm run dev -w @publikasi-bps/web",
+    "build": "npm run build -w @publikasi-bps/web"
   },
   "devDependencies": {
     "@myriaddreamin/typst-ts-node-compiler": "^0.7.0"

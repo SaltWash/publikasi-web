@@ -198,6 +198,8 @@ export const Publikasi = z.object({
 });
 
 export type Potongan = z.infer<typeof Potongan>;
+export type SelKepala = z.infer<typeof SelKepala>;
+export type BarisTabel = z.infer<typeof BarisTabel>;
 export type Teks = z.infer<typeof Teks>;
 export type Gaya = z.infer<typeof Gaya>;
 export type Metadata = z.infer<typeof Metadata>;

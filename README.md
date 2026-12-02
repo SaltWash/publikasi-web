@@ -8,10 +8,12 @@ dan aturan wajib lainnya diterapkan otomatis oleh template Typst.
 
 - **Tahap 1 (selesai):** template buku Typst dan uji paginasi.
 - **Tahap 2 (selesai):** API (`apps/api`) untuk login, proyek, anggota dan peran, bab dengan kunci, aset, revisi, dan ekspor PDF.
+- **Tahap 3 (selesai):** editor web (`apps/web`) dengan formulir, editor bab berbasis blok, tabel dengan tempel dari Excel, unggah gambar/kover/pembatas, pratinjau per bentang, serta ekspor PDF draf dan final.
 
 | Folder | Isi |
 |---|---|
 | `packages/template` | Template Typst `bps-buku` (`src/lib.typ`) beserta font bawaan |
+| `apps/web` | Editor web React + TipTap + pdf.js |
 | `apps/api` | API Hono + PostgreSQL (PGlite saat pengembangan) |
 | `packages/model` | Skema konten (zod), data awal publikasi baru, validator pedoman |
 | `packages/render` | Perender Node: memetakan folder proyek ke `/proyek/` lalu mengompilasi ke PDF |
@@ -21,7 +23,9 @@ dan aturan wajib lainnya diterapkan otomatis oleh template Typst.
 ```bash
 npm install
 npm run contoh      # buat data contoh lalu render ke out/contoh.pdf
-npm run api         # API di http://localhost:8787 (PGlite di ./data)
+npm run api         # API di http://localhost:8787 (PGlite di apps/api/data)
+npm run web         # editor di http://localhost:5173 (proksi /api ke 8787)
+npm run build       # build web; setelah itu `npm run api` juga menyajikan editor
 npm test            # uji paginasi template + uji end-to-end API
 npm run cek         # pemeriksaan tipe TypeScript
 ```

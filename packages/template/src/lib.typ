@@ -551,7 +551,7 @@
     for r in data.tim {
       block(below: 1em, breakable: false, {
         text(weight: "bold", r.peran + ":"); linebreak()
-        r.nama.join("\n")
+        r.nama.filter(n => n.trim() != "").join("\n")
       })
     }
   }
