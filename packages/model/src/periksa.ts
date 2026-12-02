@@ -1,0 +1,117 @@
+// Validator pedoman (dasar). Memeriksa data konten sebelum ekspor PDF final.
+// Temuan "wajib" adalah penyimpangan dari ketentuan wajib Pedoman 2023;
+// "saran" adalah saran penyajian. Ekspor final tetap boleh setelah konfirmasi.
+import type { Blok, Gaya, Publikasi } from './schema.ts';
+
+export interface Temuan {
+  kode: string;
+  tingkat: 'wajib' | 'saran';
+  /** Lokasi yang bisa dibaca manusia, mis. "Bab 2 › Tabel 3". */
+  lokasi: string;
+  pesan: string;
+  /** Rujukan pedoman, mis. "Pedoman §4.4.1 hlm. 88–98". */
+  rujukan?: string;
+}
+
+const UKURAN: Record<string, [number, number]> = {
+  A4: [21, 29.7], A5: [14.8, 21], 'B5-JIS': [18.2, 25.7], 'B5-ISO': [17.6, 25],
+};
+
+/** Ukuran halaman (cm) sesuai gaya, sudah memperhitungkan orientasi. */
+export function ukuranHalamanCm(gaya: Gaya | undefined): { lebar: number; tinggi: number } {
+  const k = gaya?.kertas ?? 'A4';
+  let [lebar, tinggi] = typeof k === 'string' ? UKURAN[k]! : [k.lebarCm, k.tinggiCm];
+  if (gaya?.orientasi === 'lanskap') [lebar, tinggi] = [tinggi, lebar];
+  return { lebar, tinggi };
+}
+
+/** Isian penanda dari publikasiBaru, mis. "[Nama]" atau "[Katalog]". */
+const PENANDA = /\[(?:[A-Z][^\]\n]{0,40})\]/;
+
+function teksPolos(t: unknown): string {
+  if (typeof t === 'string') return t;
+  if (Array.isArray(t)) return t.map((p: any) => p?.teks ?? '').join('');
+  return '';
+}
+
+export function periksa(p: Publikasi): Temuan[] {
+  const hasil: Temuan[] = [];
+  const tambah = (t: Temuan) => hasil.push(t);
+  const m = p.meta;
+
+  // --- Isian penanda yang belum diganti -----------------------------------
+  const cariPenanda = (nilai: unknown, lokasi: string) => {
+    const s = teksPolos(nilai);
+    if (PENANDA.test(s)) tambah({ kode: 'isian-kosong', tingkat: 'wajib', lokasi, pesan: `Isian belum dilengkapi: "${s.slice(0, 60)}"` });
+  };
+  for (const [k, v] of Object.entries(m)) if (typeof v === 'string') cariPenanda(v, `Metadata › ${k}`);
+  for (const [k, v] of Object.entries(m.penerbit)) if (typeof v === 'string') cariPenanda(v, `Penerbit › ${k}`);
+  p.tim.forEach((r) => r.nama.forEach((n) => cariPenanda(n, `Tim › ${r.peran}`)));
+  for (const k of ['bulanTahun', 'jabatan', 'nama'] as const) cariPenanda(p.kataPengantar[k], `Kata Pengantar › ${k}`);
+  p.kataPengantar.paragraf.forEach((x, i) => cariPenanda(x, `Kata Pengantar › paragraf ${i + 1}`));
+
+  // --- Penomoran (Bab 3) ----------------------------------------------------
+  if (!PENANDA.test(m.katalog) && !/^\d{7}(\.(\d{2}|\d{4}|\d{7}))?$/.test(m.katalog)) {
+    tambah({ kode: 'format-katalog', tingkat: 'wajib', lokasi: 'Metadata › katalog', pesan: `Nomor katalog "${m.katalog}" harus 7 digit, opsional diikuti titik dan kode wilayah 2/4/7 digit`, rujukan: 'Pedoman §3.2 hlm. 22–25' });
+  }
+  if (!PENANDA.test(m.nomorPublikasi)) {
+    const cocok = /^(\d{5})\.(\d{2})(\d{3})$/.exec(m.nomorPublikasi);
+    if (!cocok) tambah({ kode: 'format-nomor-publikasi', tingkat: 'wajib', lokasi: 'Metadata › nomorPublikasi', pesan: `Nomor publikasi "${m.nomorPublikasi}" harus berformat UUUUU.YYNNN`, rujukan: 'Pedoman §3.3 hlm. 25–27' });
+    else if (Number(cocok[2]) !== m.tahunTerbit % 100) tambah({ kode: 'tahun-nomor-publikasi', tingkat: 'wajib', lokasi: 'Metadata › nomorPublikasi', pesan: `Dua digit tahun pada nomor publikasi (${cocok[2]}) tidak sama dengan tahun terbit ${m.tahunTerbit}`, rujukan: 'Pedoman §3.3 hlm. 25–27' });
+  }
+  if (m.issn && !/^\d{4}-\d{3}[\dX]$/.test(m.issn)) tambah({ kode: 'format-issn', tingkat: 'wajib', lokasi: 'Metadata › issn', pesan: `ISSN "${m.issn}" harus berformat XXXX-XXXX` });
+  if (m.isbn && !/^(97[89])-?(\d[- ]?){9}\d$/.test(m.isbn.replace(/\s/g, ''))) tambah({ kode: 'format-isbn', tingkat: 'wajib', lokasi: 'Metadata › isbn', pesan: `ISBN "${m.isbn}" harus 13 digit diawali 978/979` });
+  if (m.sifat === 'eksternal' && m.periodisasi === 'rutin' && !m.issn) {
+    tambah({ kode: 'issn-rutin', tingkat: 'saran', lokasi: 'Metadata › issn', pesan: 'Buku eksternal rutin didaftarkan ISSN (boleh rilis tanpa ISSN bila belum terbit)', rujukan: 'Pedoman §3.5 hlm. 33–38' });
+  }
+  if (/\btahun\b/i.test(m.tahunJudul)) tambah({ kode: 'kata-tahun', tingkat: 'wajib', lokasi: 'Metadata › tahunJudul', pesan: 'Kata "Tahun" dihilangkan dari tahun judul', rujukan: 'Pedoman §4.2.1 hlm. 60' });
+
+  // --- Kover (Bab 4.2) ------------------------------------------------------
+  if (!p.kover?.depan) tambah({ kode: 'kover-depan', tingkat: 'wajib', lokasi: 'Kover', pesan: 'Kover depan belum diunggah (PDF memakai placeholder)' });
+  if (!p.kover?.belakang) tambah({ kode: 'kover-belakang', tingkat: 'wajib', lokasi: 'Kover', pesan: 'Kover belakang belum diunggah (PDF memakai placeholder)' });
+
+  // --- Bagian awal ----------------------------------------------------------
+  if (!p.tim.some((r) => /pengarah/i.test(r.peran))) tambah({ kode: 'tim-pengarah', tingkat: 'wajib', lokasi: 'Tim Penyusun', pesan: 'Peran Pengarah belum dicantumkan', rujukan: 'Pedoman §4.2.6 hlm. 78' });
+  if (p.kataPengantar.paragraf.every((x) => teksPolos(x).trim() === '')) tambah({ kode: 'pengantar-kosong', tingkat: 'wajib', lokasi: 'Kata Pengantar', pesan: 'Kata pengantar belum diisi' });
+
+  // --- Isi -------------------------------------------------------------------
+  const periksaBlok = (bs: Blok[] | undefined, lokasiInduk: string) => {
+    let t = 0, g = 0;
+    for (const b of bs ?? []) {
+      if (b.tipe === 'tabel') {
+        t++;
+        const lok = `${lokasiInduk} › Tabel ${t}`;
+        if (!b.sumber.trim()) tambah({ kode: 'tabel-sumber', tingkat: 'wajib', lokasi: lok, pesan: 'Tabel belum mencantumkan sumber', rujukan: 'Pedoman §4.4.1 hlm. 96–97' });
+        if (/\.\s*$/.test(b.judul)) tambah({ kode: 'judul-titik', tingkat: 'wajib', lokasi: lok, pesan: 'Judul tabel tidak diakhiri titik', rujukan: 'Pedoman §4.4.1' });
+        const nKol = b.kepala[0]!.reduce((s, c) => s + (c.rentangKolom ?? 1), 0);
+        b.baris.forEach((r, i) => {
+          if (r.nilai.length !== nKol) tambah({ kode: 'tabel-kolom', tingkat: 'wajib', lokasi: `${lok} › baris ${i + 1}`, pesan: `Baris berisi ${r.nilai.length} nilai, kepala tabel memiliki ${nKol} kolom data` });
+        });
+        if (/\b(Tahun|Bulan)\b/.test(b.judul)) tambah({ kode: 'judul-label-waktu', tingkat: 'saran', lokasi: lok, pesan: 'Hindari kata "Tahun/Bulan" sebagai label waktu pada judul tabel', rujukan: 'Pedoman §4.4.1' });
+      } else if (b.tipe === 'gambar') {
+        g++;
+        const lok = `${lokasiInduk} › Gambar ${g}`;
+        if (/\.\s*$/.test(b.judul)) tambah({ kode: 'judul-titik', tingkat: 'wajib', lokasi: lok, pesan: 'Judul gambar tidak diakhiri titik', rujukan: 'Pedoman §4.4.3' });
+      } else if (b.tipe === 'paragraf') {
+        if (PENANDA.test(teksPolos(b.teks))) tambah({ kode: 'isian-kosong', tingkat: 'wajib', lokasi: lokasiInduk, pesan: `Isian belum dilengkapi: "${teksPolos(b.teks).slice(0, 60)}"` });
+      }
+    }
+  };
+  if (p.bab.length === 0) tambah({ kode: 'bab-kosong', tingkat: 'wajib', lokasi: 'Isi', pesan: 'Publikasi belum memiliki bab' });
+  p.bab.forEach((b, i) => periksaBlok(b.blok, `Bab ${i + 1} (${b.judul})`));
+
+  // --- Penutup -------------------------------------------------------------
+  // Pedoman hlm. 43 dan Suplemen hlm. 77 menyebut indeks opsional, §4.5 hlm. 104 menyebut wajib.
+  tambah({ kode: 'indeks', tingkat: 'saran', lokasi: 'Penutup', pesan: 'Indeks subjek belum didukung aplikasi; §4.5 menyebut indeks wajib, sedangkan ringkasan hlm. 43 dan Suplemen hlm. 77 menyebut opsional', rujukan: 'Pedoman §4.5 hlm. 104' });
+
+  return hasil;
+}
+
+/** Temuan yang hanya bisa diketahui dari hasil tata letak. */
+export function periksaTataLetak(jumlah: { romawi: number; arab: number } | null): Temuan[] {
+  const t: Temuan[] = [];
+  if (!jumlah) return t;
+  if (jumlah.romawi > jumlah.arab) t.push({ kode: 'romawi-arab', tingkat: 'wajib', lokasi: 'Paginasi', pesan: `Jumlah halaman romawi (${jumlah.romawi}) melebihi halaman Arab (${jumlah.arab})`, rujukan: 'Pedoman §4.3 hlm. 49' });
+  if (jumlah.romawi + jumlah.arab < 49) t.push({ kode: 'kurang-49', tingkat: 'saran', lokasi: 'Paginasi', pesan: `Total ${jumlah.romawi + jumlah.arab} halaman; definisi buku memakai minimal 49 halaman, pertimbangkan bentuk buklet`, rujukan: 'Pedoman hlm. 7' });
+  return t;
+}

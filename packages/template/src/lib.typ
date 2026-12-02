@@ -82,7 +82,7 @@
 // Template
 // ---------------------------------------------------------------------------
 
-#let buku(data, aset: p => "/proyek/" + p) = {
+#let buku(data, aset: p => "/proyek/" + p, draf: false) = {
   let g = data.at("gaya", default: (:))
   let meta = data.meta
 
@@ -172,6 +172,10 @@
     binding: left,
     header: if posisi-folio == "header" { marginal() },
     footer: if posisi-folio != "header" { marginal() },
+    foreground: if draf {
+      place(center + horizon, rotate(-45deg, text(font: font-judul, size: W / 4.5, weight: "bold",
+        fill: rgb(200, 30, 30, 45))[DRAF]))
+    },
   )
   set text(font: font-teks, size: ukuran, lang: "id", region: "ID", hyphenate: true)
   set par(justify: true, leading: 0.68em, spacing: 1.05em)

@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "main": "src/render.mjs",
+  "exports": {
+    ".": "./src/render.mjs",
+    "./antrean": "./src/antrean.mjs"
+  },
   "dependencies": { "@myriaddreamin/typst-ts-node-compiler": "0.7.0" }
 }

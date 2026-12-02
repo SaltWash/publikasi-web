@@ -1,11 +1,11 @@
-// Perender publikasi: memetakan folder proyek (data.json + aset/) ke /proyek/
+// Perender publikasi: memetakan berkas proyek (data.json + aset/) ke /proyek/
 // di workspace template, lalu mengompilasi dengan Typst ke PDF.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeCompiler } from '@myriaddreamin/typst-ts-node-compiler';
 
-const TEMPLATE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../template');
+export const TEMPLATE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../template');
 
 function* berkasDalam(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -32,17 +32,22 @@ export function buatKompilator() {
 }
 
 /**
- * Kompilasi folder proyek. Mengembalikan { compiler, dokumen, peringatan }.
- * Melempar Error berisi diagnostik bila kompilasi gagal.
+ * Kompilasi dari daftar berkas proyek [[pathRelatif, isi], ...], mis.
+ * [["data.json", Buffer], ["aset/abc.svg", Buffer]].
+ * opsi.mode: "final" (default) atau "draf" (tanda air DRAF).
+ * Mengembalikan { compiler, dokumen, peringatan }; melempar Error berisi
+ * `diagnostik` bila gagal.
  */
-export function kompilasi(folderProyek, compiler = buatKompilator()) {
+export function kompilasiBerkas(berkas, opsi = {}, compiler = buatKompilator()) {
   compiler.resetShadow();
-  const akar = path.resolve(folderProyek);
-  for (const f of berkasDalam(akar)) {
-    const rel = path.relative(akar, f).split(path.sep).join('/');
-    compiler.mapShadow(path.join(TEMPLATE, 'proyek', rel), fs.readFileSync(f));
+  for (const [rel, isi] of berkas) {
+    if (rel.includes('..') || path.isAbsolute(rel)) throw new Error(`path berkas tidak valid: ${rel}`);
+    compiler.mapShadow(path.join(TEMPLATE, 'proyek', rel), Buffer.from(isi));
   }
-  const hasil = compiler.compile({ mainFilePath: path.join(TEMPLATE, 'main.typ') });
+  const hasil = compiler.compile({
+    mainFilePath: path.join(TEMPLATE, 'main.typ'),
+    inputs: { mode: opsi.mode ?? 'final' },
+  });
   const galat = hasil.takeError?.();
   if (hasil.hasError() || galat) {
     const diag = galat ? compiler.fetchDiagnostics(galat) : [];
@@ -55,8 +60,16 @@ export function kompilasi(folderProyek, compiler = buatKompilator()) {
   return { compiler, dokumen: hasil.result, peringatan };
 }
 
+/** Kompilasi folder proyek di disk (data.json + aset/). */
+export function kompilasi(folderProyek, compiler = buatKompilator(), opsi = {}) {
+  const akar = path.resolve(folderProyek);
+  const berkas = [...berkasDalam(akar)].map((f) => [path.relative(akar, f).split(path.sep).join('/'), fs.readFileSync(f)]);
+  return kompilasiBerkas(berkas, opsi, compiler);
+}
+
 export function formatDiag(d) {
-  return `${d.severity ?? ''} ${d.path ?? ''}:${d.range ? (d.range.start.line + 1) + ":" + (d.range.start.character + 1) : ""} ${d.message}${d.hints?.length ? ' — ' + d.hints.join('; ') : ''}`;
+  const r = d.range ? `${d.range.start.line + 1}:${d.range.start.character + 1}` : '';
+  return `${d.path ?? ''}:${r} ${d.message}${d.hints?.length ? ' — ' + d.hints.join('; ') : ''}`;
 }
 
 /** Ambil semua metadata berlabel dari dokumen terkompilasi. */

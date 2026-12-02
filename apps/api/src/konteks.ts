@@ -1,0 +1,45 @@
+import type { Db } from './db.ts';
+
+export interface Pengguna {
+  id: string;
+  surel: string;
+  nama: string;
+  admin: boolean;
+}
+
+export type Peran = 'pemilik' | 'penyunting' | 'penulis' | 'pembaca';
+
+/** Urutan kewenangan: peran yang lebih tinggi mencakup semua hak peran di bawahnya. */
+export const TINGKAT_PERAN: Record<Peran, number> = { pembaca: 1, penulis: 2, penyunting: 3, pemilik: 4 };
+
+/** Antarmuka antrean render (packages/render/src/antrean.mjs). */
+export interface Perender {
+  render(berkas: Array<[string, Uint8Array]>, opsi?: { mode?: 'final' | 'draf' }): Promise<{
+    pdf: Buffer;
+    ringkasan: any;
+    jumlahHalaman: { romawi: number; arab: number } | null;
+    peringatan: unknown[];
+  }>;
+}
+
+export interface Konteks {
+  db: Db;
+  /** Folder penyimpanan berkas aset unggahan. */
+  dataDir: string;
+  perender: Perender;
+  /** Cookie Secure dan pesan galat ringkas. */
+  produksi: boolean;
+  /** Izinkan siapa pun mendaftar. Bila false, hanya pengguna pertama (admin) atau admin yang membuat akun. */
+  pendaftaranTerbuka: boolean;
+  /** Percayai X-Forwarded-For untuk alamat IP klien (di belakang reverse proxy). */
+  percayaiProxy: boolean;
+}
+
+export type Env = { Variables: { pengguna: Pengguna } };
+
+/** Galat API dengan status HTTP dan detail opsional yang dikirim ke klien. */
+export class Galat extends Error {
+  constructor(public status: number, pesan: string, public detail?: Record<string, unknown>) {
+    super(pesan);
+  }
+}

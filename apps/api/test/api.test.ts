@@ -1,0 +1,323 @@
+// Uji end-to-end API dengan PGlite dalam memori dan perender Typst sungguhan.
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AntreanRender } from '@publikasi-bps/render/antrean';
+import { bukaDb, type Db } from '../src/db.ts';
+import { buatAplikasi } from '../src/app.ts';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const SANDI = 'sandi-rahasia-123';
+
+let db: Db;
+let perender: AntreanRender;
+let dataDir: string;
+let app: ReturnType<typeof buatAplikasi>;
+
+/** Klien sederhana yang menyimpan cookie sesi. */
+class Klien {
+  cookie = '';
+  async minta(metode: string, jalur: string, badan?: unknown, header: Record<string, string> = {}) {
+    const init: RequestInit = { method: metode, headers: { ...header, ...(this.cookie ? { cookie: this.cookie } : {}) } };
+    if (badan instanceof FormData) init.body = badan;
+    else if (badan !== undefined) {
+      init.body = JSON.stringify(badan);
+      (init.headers as Record<string, string>)['content-type'] = 'application/json';
+    }
+    const res = await app.request(jalur, init);
+    for (const c of res.headers.getSetCookie()) {
+      const [kv] = c.split(';');
+      if (kv!.startsWith('sesi=')) this.cookie = kv!.endsWith('=') ? '' : kv!;
+    }
+    const jenis = res.headers.get('content-type') ?? '';
+    const isi = jenis.includes('json') ? await res.json() : Buffer.from(await res.arrayBuffer());
+    return { status: res.status, isi: isi as any, header: res.headers };
+  }
+  get = (j: string) => this.minta('GET', j);
+  post = (j: string, b?: unknown) => this.minta('POST', j, b ?? {});
+  put = (j: string, b: unknown) => this.minta('PUT', j, b);
+  patch = (j: string, b: unknown) => this.minta('PATCH', j, b);
+  del = (j: string) => this.minta('DELETE', j);
+}
+
+const admin = new Klien(), penyunting = new Klien(), penulis = new Klien(), luar = new Klien();
+const ids: Record<string, string> = {};
+let proyekId = '';
+let versi = 1;
+
+const unggah = (k: Klien, nama: string, isi: Buffer | string, penggunaan = 'gambar') => {
+  const fd = new FormData();
+  fd.set('berkas', new File([typeof isi === 'string' ? isi : new Uint8Array(isi)], nama));
+  fd.set('penggunaan', penggunaan);
+  return k.minta('POST', `/api/proyek/${proyekId}/aset`, fd);
+};
+
+before(async () => {
+  db = await bukaDb();
+  perender = new AntreanRender();
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'api-bps-'));
+  app = buatAplikasi({ db, dataDir, perender, produksi: false, pendaftaranTerbuka: false, percayaiProxy: false });
+});
+after(async () => {
+  await perender.tutup();
+  await db.tutup();
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+describe('autentikasi dan akun', () => {
+  test('pengguna pertama mendaftar dan menjadi admin', async () => {
+    const r = await admin.post('/api/auth/daftar', { surel: 'Admin@Contoh.id', nama: 'Admin', sandi: SANDI });
+    assert.equal(r.status, 201);
+    assert.equal(r.isi.pengguna.admin, true);
+    assert.equal(r.isi.pengguna.surel, 'admin@contoh.id');
+    assert.ok(admin.cookie);
+    assert.equal((await admin.get('/api/auth/saya')).isi.pengguna.nama, 'Admin');
+  });
+
+  test('pendaftaran berikutnya ditutup', async () => {
+    const r = await luar.post('/api/auth/daftar', { surel: 'x@contoh.id', nama: 'X', sandi: SANDI });
+    assert.equal(r.status, 403);
+  });
+
+  test('admin membuat akun; kata sandi lemah ditolak', async () => {
+    assert.equal((await admin.post('/api/pengguna', { surel: 'lemah@contoh.id', nama: 'L', sandi: 'pendek' })).status, 422);
+    for (const [k, surel] of [['penyunting', 'sunting@contoh.id'], ['penulis', 'tulis@contoh.id'], ['luar', 'luar@contoh.id']]) {
+      const r = await admin.post('/api/pengguna', { surel, nama: k, sandi: SANDI });
+      assert.equal(r.status, 201, JSON.stringify(r.isi));
+      ids[k!] = r.isi.pengguna.id;
+    }
+    assert.equal((await admin.post('/api/pengguna', { surel: 'tulis@contoh.id', nama: 'dup', sandi: SANDI })).status, 409);
+  });
+
+  test('masuk: sandi salah 401, benar 200; tanpa sesi 401', async () => {
+    assert.equal((await penulis.post('/api/auth/masuk', { surel: 'tulis@contoh.id', sandi: 'salah-salah-salah' })).status, 401);
+    assert.equal((await penulis.get('/api/auth/saya')).status, 401);
+    for (const [k, s] of [[penyunting, 'sunting@contoh.id'], [penulis, 'tulis@contoh.id'], [luar, 'luar@contoh.id']] as const) {
+      assert.equal((await k.post('/api/auth/masuk', { surel: s, sandi: SANDI })).status, 200);
+    }
+  });
+
+  test('non-admin tidak bisa membuat akun', async () => {
+    assert.equal((await penulis.post('/api/pengguna', { surel: 'y@contoh.id', nama: 'Y', sandi: SANDI })).status, 403);
+  });
+
+  test('permintaan pengubah dari origin lain ditolak', async () => {
+    const r = await admin.minta('POST', '/api/proyek', {}, { origin: 'https://jahat.example' });
+    assert.equal(r.status, 403);
+  });
+});
+
+describe('proyek, peran, dan konflik', () => {
+  test('membuat proyek', async () => {
+    const r = await admin.post('/api/proyek', {
+      judul: 'Statistik Daerah', wilayah: 'Kabupaten Contoh', tahunJudul: '2025', tahunTerbit: 2025,
+      penerbit: 'Badan Pusat Statistik Kabupaten Contoh', kotaPenerbit: 'Contoh',
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.isi));
+    proyekId = r.isi.id;
+    assert.equal(r.isi.data.bab.length, 1);
+    const daftar = await admin.get('/api/proyek');
+    assert.equal(daftar.isi.proyek[0].judul, 'Statistik Daerah Kabupaten Contoh 2025');
+    assert.equal(daftar.isi.proyek[0].peran, 'pemilik');
+  });
+
+  test('bukan anggota mendapat 404', async () => {
+    assert.equal((await luar.get(`/api/proyek/${proyekId}`)).status, 404);
+    assert.equal((await luar.get('/api/proyek/bukan-uuid')).status, 404);
+  });
+
+  test('pemilik menambah anggota', async () => {
+    assert.equal((await admin.put(`/api/proyek/${proyekId}/anggota/${ids.penyunting}`, { peran: 'penyunting' })).status, 200);
+    assert.equal((await admin.put(`/api/proyek/${proyekId}/anggota/${ids.penulis}`, { peran: 'penulis' })).status, 200);
+    assert.equal((await penyunting.put(`/api/proyek/${proyekId}/anggota/${ids.luar}`, { peran: 'pembaca' })).status, 403);
+    const a = await penulis.get(`/api/proyek/${proyekId}/anggota`);
+    assert.equal(a.isi.anggota.length, 3);
+  });
+
+  test('pemilik terakhir tidak bisa dihapus', async () => {
+    const r = await admin.del(`/api/proyek/${proyekId}/anggota/${(await admin.get('/api/auth/saya')).isi.pengguna.id}`);
+    assert.equal(r.status, 422);
+  });
+
+  test('penulis tidak boleh mengubah metadata', async () => {
+    const p = await penulis.get(`/api/proyek/${proyekId}`);
+    const r = await penulis.patch(`/api/proyek/${proyekId}`, { versiDasar: p.isi.versi, ubah: { penjelasanUmum: false } });
+    assert.equal(r.status, 403);
+  });
+
+  test('konflik dideteksi per bagian', async () => {
+    const p = (await penyunting.get(`/api/proyek/${proyekId}`)).isi;
+    const meta = { ...p.data.meta, katalog: '1101002.9999', nomorPublikasi: '99990.25001' };
+    const a = await penyunting.patch(`/api/proyek/${proyekId}`, { versiDasar: p.versi, ubah: { meta } });
+    assert.equal(a.status, 200, JSON.stringify(a.isi));
+    // Suntingan lain atas meta dari versi lama → konflik.
+    const b = await admin.patch(`/api/proyek/${proyekId}`, { versiDasar: p.versi, ubah: { meta: { ...meta, issn: '0000-0000' } } });
+    assert.equal(b.status, 409);
+    assert.deepEqual(b.isi.bagian, ['meta']);
+    // Bagian berbeda dari versi lama → tetap boleh.
+    const c = await admin.patch(`/api/proyek/${proyekId}`, { versiDasar: p.versi, ubah: { tim: [{ peran: 'Pengarah', nama: ['Nama Kepala'] }] } });
+    assert.equal(c.status, 200);
+    versi = c.isi.versi;
+  });
+
+  test('konten tidak valid ditolak dengan rincian', async () => {
+    const r = await admin.patch(`/api/proyek/${proyekId}`, { versiDasar: versi, ubah: { gaya: { ukuranTeksPt: 20 } } });
+    assert.equal(r.status, 422);
+    assert.ok(r.isi.masalah.length > 0);
+  });
+});
+
+describe('bab dan kunci', () => {
+  let babId = '';
+  test('penyunting menambah bab', async () => {
+    const r = await penyunting.post(`/api/proyek/${proyekId}/bab`, { versiDasar: versi, judul: 'Kependudukan' });
+    assert.equal(r.status, 201);
+    babId = r.isi.babId;
+    versi = r.isi.versi;
+  });
+
+  test('menyimpan bab wajib memegang kunci', async () => {
+    const bab = { judul: 'Kependudukan', blok: [{ tipe: 'paragraf', teks: 'Isi bab.' }] };
+    assert.equal((await penulis.put(`/api/proyek/${proyekId}/bab/${babId}`, { versiDasar: versi, bab })).status, 428);
+    const k = await penulis.post(`/api/proyek/${proyekId}/bab/${babId}/kunci`);
+    assert.equal(k.status, 200);
+    // Orang lain tidak bisa mengunci atau menyimpan.
+    const k2 = await admin.post(`/api/proyek/${proyekId}/bab/${babId}/kunci`);
+    assert.equal(k2.status, 423);
+    assert.equal(k2.isi.oleh, 'penulis');
+    assert.equal((await admin.put(`/api/proyek/${proyekId}/bab/${babId}`, { versiDasar: versi, bab })).status, 423);
+    const s = await penulis.put(`/api/proyek/${proyekId}/bab/${babId}`, { versiDasar: versi, bab });
+    assert.equal(s.status, 200, JSON.stringify(s.isi));
+    versi = s.isi.versi;
+    const p = await penulis.get(`/api/proyek/${proyekId}`);
+    assert.equal(p.isi.kunci[0].babId, babId);
+    assert.equal(p.isi.data.bab[1].blok[0].teks, 'Isi bab.');
+  });
+
+  test('penyunting dapat mengambil alih kunci; penulis tidak bisa memaksa', async () => {
+    const lain = (await penyunting.get(`/api/proyek/${proyekId}`)).isi.data.bab[0].id;
+    await admin.post(`/api/proyek/${proyekId}/bab/${lain}/kunci`);
+    assert.equal((await penulis.post(`/api/proyek/${proyekId}/bab/${lain}/kunci?paksa=1`)).status, 403);
+    assert.equal((await penyunting.post(`/api/proyek/${proyekId}/bab/${lain}/kunci?paksa=1`)).status, 200);
+    await penyunting.del(`/api/proyek/${proyekId}/bab/${lain}/kunci`);
+  });
+
+  test('urutan bab dapat diubah', async () => {
+    const p = (await penyunting.get(`/api/proyek/${proyekId}`)).isi;
+    const urutan = p.data.bab.map((b: any) => b.id).reverse();
+    const r = await penyunting.put(`/api/proyek/${proyekId}/urutan-bab`, { versiDasar: p.versi, urutan });
+    assert.equal(r.status, 200);
+    versi = r.isi.versi;
+    assert.equal((await penyunting.put(`/api/proyek/${proyekId}/urutan-bab`, { versiDasar: versi, urutan: urutan.slice(1) })).status, 422);
+    ids.bab = urutan[0];
+  });
+});
+
+describe('aset', () => {
+  let pembatas = '';
+  test('menerima SVG/PNG/PDF dan menolak jenis lain atau SVG aktif', async () => {
+    const svg = fs.readFileSync(path.join(ROOT, 'examples/contoh/aset/pembatas-1.svg'));
+    const r = await unggah(penulis, 'pembatas.svg', svg, 'pembatas');
+    assert.equal(r.status, 201, JSON.stringify(r.isi));
+    pembatas = r.isi.aset.jalur;
+    assert.match(pembatas, /^aset\/[0-9a-f-]+\.svg$/);
+    assert.ok(!r.isi.pemeriksaan.some((c: any) => c.tingkat === 'wajib'), JSON.stringify(r.isi.pemeriksaan));
+
+    // PDF minimal satu halaman A4.
+    const pdfA4 = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +
+      '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.28 841.89]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n';
+    const pdf = await unggah(penulis, 'kover.pdf', pdfA4, 'kover-depan');
+    assert.equal(pdf.status, 201);
+    assert.equal(pdf.isi.aset.jenis, 'application/pdf');
+
+    assert.equal((await unggah(penulis, 'a.txt', 'halo')).status, 415);
+    assert.equal((await unggah(penulis, 'x.svg', '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>')).status, 422);
+    const daftar = await penulis.get(`/api/proyek/${proyekId}/aset`);
+    assert.equal(daftar.isi.aset.length, 2);
+  });
+
+  test('rasio kover yang salah diperingatkan', async () => {
+    const lebar = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="100" viewBox="0 0 400 100"><rect width="400" height="100"/></svg>';
+    const r = await unggah(penulis, 'lebar.svg', lebar, 'kover-depan');
+    assert.equal(r.status, 201);
+    assert.ok(r.isi.pemeriksaan.some((c: any) => c.tingkat === 'wajib' && c.pesan.includes('Rasio')));
+  });
+
+  test('berkas disajikan dengan header aman', async () => {
+    const id = pembatas.slice(5, -4);
+    const r = await penulis.get(`/api/proyek/${proyekId}/aset/${id}/berkas`);
+    assert.equal(r.status, 200);
+    assert.equal(r.header.get('content-type'), 'image/svg+xml');
+    assert.match(r.header.get('content-security-policy')!, /sandbox/);
+    assert.equal((await luar.get(`/api/proyek/${proyekId}/aset/${id}/berkas`)).status, 404);
+  });
+
+  test('bab merujuk aset; rujukan ke aset yang tidak ada ditolak; aset terpakai tidak bisa dihapus', async () => {
+    await penulis.post(`/api/proyek/${proyekId}/bab/${ids.bab}/kunci`);
+    const p = (await penulis.get(`/api/proyek/${proyekId}`)).isi;
+    const bab = p.data.bab.find((b: any) => b.id === ids.bab);
+    const salah = await penulis.put(`/api/proyek/${proyekId}/bab/${ids.bab}`, { versiDasar: p.versi, bab: { ...bab, pembatas: 'aset/tidak-ada.svg' } });
+    assert.equal(salah.status, 422);
+    const benar = await penulis.put(`/api/proyek/${proyekId}/bab/${ids.bab}`, { versiDasar: p.versi, bab: { ...bab, pembatas } });
+    assert.equal(benar.status, 200, JSON.stringify(benar.isi));
+    versi = benar.isi.versi;
+    assert.equal((await penulis.del(`/api/proyek/${proyekId}/aset/${pembatas.slice(5, -4)}`)).status, 409);
+  });
+});
+
+describe('ekspor PDF', () => {
+  test('draf selalu bisa', async () => {
+    const r = await penulis.post(`/api/proyek/${proyekId}/pdf`, { mode: 'draf' });
+    assert.equal(r.status, 200, r.isi instanceof Buffer ? '' : JSON.stringify(r.isi));
+    assert.equal(r.header.get('content-type'), 'application/pdf');
+    assert.equal(r.isi.subarray(0, 5).toString(), '%PDF-');
+  });
+
+  test('final dengan temuan wajib meminta konfirmasi, lalu boleh lanjut', async () => {
+    const a = await penulis.post(`/api/proyek/${proyekId}/pdf`, { mode: 'final' });
+    assert.equal(a.status, 409);
+    const kode = a.isi.temuan.map((t: any) => t.kode);
+    assert.ok(kode.includes('isian-kosong') && kode.includes('kover-depan'), kode.join(','));
+    const b = await penulis.post(`/api/proyek/${proyekId}/pdf`, { mode: 'final', konfirmasi: true });
+    assert.equal(b.status, 200);
+    assert.equal(b.isi.subarray(0, 5).toString(), '%PDF-');
+  });
+
+  test('ekspor ditolak bila versi berbeda dari yang dilihat', async () => {
+    assert.equal((await penulis.post(`/api/proyek/${proyekId}/pdf`, { mode: 'draf', versi: 1 })).status, 409);
+  });
+});
+
+describe('revisi', () => {
+  test('riwayat tercatat dan dapat dipulihkan', async () => {
+    const r = await admin.get(`/api/proyek/${proyekId}/revisi`);
+    assert.ok(r.isi.revisi.length >= 6);
+    assert.equal(r.isi.revisi.at(-1).ringkasan, 'Proyek dibuat');
+    // Kunci penulis masih aktif → pemulihan ditolak sampai dilepas.
+    assert.equal((await penyunting.post(`/api/proyek/${proyekId}/revisi/1/pulihkan`)).status, 423);
+    await penulis.del(`/api/proyek/${proyekId}/bab/${ids.bab}/kunci`);
+    const p = await penyunting.post(`/api/proyek/${proyekId}/revisi/1/pulihkan`);
+    assert.equal(p.status, 200);
+    const d = (await penyunting.get(`/api/proyek/${proyekId}`)).isi.data;
+    assert.equal(d.bab.length, 1);
+    assert.equal(d.meta.katalog, '[Katalog]');
+  });
+
+  test('pemilik menghapus proyek beserta asetnya', async () => {
+    assert.equal((await penyunting.del(`/api/proyek/${proyekId}`)).status, 403);
+    assert.equal((await admin.del(`/api/proyek/${proyekId}`)).status, 200);
+    assert.ok(!fs.existsSync(path.join(dataDir, 'aset', proyekId)));
+  });
+});
+
+describe('keluar', () => {
+  test('sesi dihapus saat keluar', async () => {
+    const cookieLama = penulis.cookie;
+    await penulis.post('/api/auth/keluar');
+    penulis.cookie = cookieLama;
+    assert.equal((await penulis.get('/api/auth/saya')).status, 401);
+  });
+});

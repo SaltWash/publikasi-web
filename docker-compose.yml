@@ -1,0 +1,14 @@
+# PostgreSQL untuk menjalankan API dengan database sungguhan:
+#   docker compose up -d
+#   DATABASE_URL=postgres://publikasi:publikasi@localhost:5432/publikasi npm run api
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: publikasi
+      POSTGRES_PASSWORD: publikasi
+      POSTGRES_DB: publikasi
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+volumes:
+  pgdata:

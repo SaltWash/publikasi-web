@@ -1,0 +1,27 @@
+{
+  "name": "@publikasi-bps/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "test": "tsx --test test/*.test.ts",
+    "cek": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@hono/node-server": "^2.1.11",
+    "@publikasi-bps/model": "^0.1.0",
+    "@publikasi-bps/render": "^0.1.0",
+    "hono": "^4.13.23",
+    "image-size": "^2.2.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

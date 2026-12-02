@@ -1,0 +1,227 @@
+/**
+ * Skema konten publikasi BPS (versi 1), dipakai bersama oleh API, web, dan template.
+ *
+ * Pengguna hanya mengisi konten dan memilih opsi gaya yang dibolehkan Pedoman
+ * Pembuatan Publikasi BPS 2023. Aturan wajib (urutan bagian, paginasi, label
+ * katalog, penomoran tabel/gambar, dll.) diterapkan oleh template Typst.
+ */
+import { z } from 'zod';
+
+export const VERSI_SKEMA = 1;
+
+const teksPendek = z.string().max(500);
+const teksPanjang = z.string().max(20_000);
+/** Path aset relatif folder proyek, mis. "aset/3f2a….svg". */
+const jalurAset = z.string().regex(/^aset\/[A-Za-z0-9._-]+$/, 'path aset tidak valid');
+
+// --- Teks kaya --------------------------------------------------------------
+
+export const Potongan = z.object({
+  teks: teksPanjang,
+  tebal: z.boolean().optional(),
+  miring: z.boolean().optional(),
+  /** Superskrip, mis. penanda catatan "1)" atau simbol "*". */
+  sup: z.boolean().optional(),
+  sub: z.boolean().optional(),
+});
+/** String biasa = teks polos; larik potongan = teks berformat. */
+export const Teks = z.union([teksPanjang, z.array(Potongan).max(500)]);
+
+// --- Gaya (opsi yang dibolehkan pedoman) -------------------------------------
+
+export const UkuranKertas = z.union([
+  z.enum(['A4', 'A5', 'B5-JIS', 'B5-ISO']),
+  z.object({ lebarCm: z.number().min(10).max(42), tinggiCm: z.number().min(10).max(42) }),
+]);
+
+export const Gaya = z.object({
+  /** Pedoman hlm. 9: A4, A5, B5 JIS, B5 ISO, atau kustom. Default A4. */
+  kertas: UkuranKertas.optional(),
+  orientasi: z.enum(['potret', 'lanskap']).optional(),
+  fontTeks: teksPendek.optional(),
+  fontJudul: teksPendek.optional(),
+  /** Pedoman hlm. 17: 8–11 pt untuk pembaca dewasa. */
+  ukuranTeksPt: z.number().min(8).max(11).optional(),
+  warnaAksen: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  /** §4.3: footer, margin luar, atau header (kurang lazim). */
+  posisiFolio: z.enum(['footer', 'margin-luar', 'header']).optional(),
+  nomorBab: z.enum(['arab', 'romawi']).optional(),
+  penomoranTabelGambar: z.enum(['per-bab', 'per-buku']).optional(),
+  gayaTabel: z.enum(['monokrom', 'warna']).optional(),
+  labelBab: z.boolean().optional(),
+});
+
+// --- Metadata ---------------------------------------------------------------
+
+export const Penerbit = z.object({
+  /** Mis. "Badan Pusat Statistik Kabupaten Contoh". */
+  nama: teksPendek,
+  /** Baris kedua nama di logo, mis. "Kabupaten Contoh". */
+  wilayah: teksPendek.optional(),
+  /** Ibu kota tempat penandatanganan kata pengantar. */
+  kota: teksPendek,
+  alamat: teksPendek,
+  kodePos: teksPendek.optional(),
+  telepon: teksPendek.optional(),
+  faks: teksPendek.optional(),
+  situs: teksPendek.optional(),
+  surel: teksPendek.optional(),
+});
+
+export const Metadata = z.object({
+  /** Judul inti tanpa wilayah dan tahun, mis. "Statistik Daerah". */
+  judul: teksPendek,
+  anakJudul: teksPendek.optional(),
+  /** Nama wilayah resmi MFD untuk lingkup nonnasional. */
+  wilayah: teksPendek.optional(),
+  /** Tahun data terbaru, rentang "2021–2023", atau "2022 dan 2023". */
+  tahunJudul: teksPendek,
+  /** Judul lengkap manual bila urutan baku (judul, wilayah, tahun) tidak cocok. */
+  judulLengkap: teksPendek.optional(),
+  edisi: z.object({ volume: z.number().int().min(1), nomor: z.number().int().min(1).optional(), tahun: z.number().int() }).optional(),
+  /** Mis. "1102001.9999"; format diperiksa validator, bukan di sini, agar draf tetap bisa disimpan. */
+  katalog: teksPendek,
+  /** Format UUUUU.YYNNN. */
+  nomorPublikasi: teksPendek,
+  issn: teksPendek.optional(),
+  isbn: teksPendek.optional(),
+  sifat: z.enum(['eksternal', 'internal']).optional(),
+  periodisasi: z.enum(['rutin', 'ad-hoc']).optional(),
+  tahunTerbit: z.number().int(),
+  penerbit: Penerbit,
+  penyusunNaskah: teksPendek,
+  penyunting: teksPendek,
+  pembuatKover: teksPendek,
+  dicetakOleh: teksPendek.optional(),
+  sumberIlustrasi: teksPendek.optional(),
+  cetakan: teksPendek.optional(),
+  /** Garuda di kover: hanya buku eksternal pusat yang ditandatangani Kepala BPS (§4.2.1). */
+  garuda: z.boolean().optional(),
+});
+
+// --- Bagian awal ------------------------------------------------------------
+
+export const PeranTim = z.object({ peran: teksPendek, nama: z.array(teksPendek).max(100) });
+
+export const Pengantar = z.object({
+  paragraf: z.array(Teks).max(100),
+  tempat: teksPendek.optional(),
+  /** Mis. "Februari 2025" (paling lama satu bulan sebelum rilis). */
+  bulanTahun: teksPendek,
+  jabatan: teksPendek,
+  /** Nama jelas tanpa NIP; dicetak tebal. */
+  nama: teksPendek,
+});
+
+// --- Blok isi ---------------------------------------------------------------
+
+export const SelKepala = z.object({
+  teks: teksPendek,
+  rentangKolom: z.number().int().min(1).max(50).optional(),
+  rentangBaris: z.number().int().min(1).max(10).optional(),
+});
+/** Angka (diformat Indonesia otomatis) atau simbol/teks ("...", "–", "NA"). */
+export const NilaiSel = z.union([z.number(), teksPendek, z.null()]);
+export const BarisTabel = z.object({
+  stub: Teks,
+  nilai: z.array(NilaiSel).max(60),
+  tingkat: z.number().int().min(0).max(4).optional(),
+  tebal: z.boolean().optional(),
+});
+
+export const BlokParagraf = z.object({ tipe: z.literal('paragraf'), teks: Teks });
+export const BlokSubjudul = z.object({ tipe: z.literal('subjudul'), tingkat: z.union([z.literal(1), z.literal(2), z.literal(3)]), teks: teksPendek });
+export const BlokDaftar = z.object({ tipe: z.literal('daftar'), berurut: z.boolean().optional(), butir: z.array(Teks).max(500) });
+export const BlokSorotan = z.object({ tipe: z.literal('sorotan'), judul: teksPendek.optional(), teks: z.array(Teks).max(50) });
+export const BlokPindahHalaman = z.object({ tipe: z.literal('pindah-halaman') });
+export const BlokTabel = z.object({
+  tipe: z.literal('tabel'),
+  judul: teksPendek,
+  /** Kepala kolom bertingkat; baris pertama mencakup semua kolom data. */
+  kepala: z.array(z.array(SelKepala).max(60)).min(1).max(6),
+  judulStub: teksPendek,
+  baris: z.array(BarisTabel).max(5000),
+  desimal: z.array(z.number().int().min(0).max(6)).optional(),
+  catatan: z.array(Teks).max(30).optional(),
+  sumber: teksPendek,
+  lanskap: z.boolean().optional(),
+  lebarKolom: z.array(z.number().positive()).optional(),
+});
+export const BlokGambar = z.object({
+  tipe: z.literal('gambar'),
+  judul: teksPendek,
+  berkas: jalurAset,
+  lebar: z.enum(['penuh', 'tiga-perempat', 'setengah']).optional(),
+  catatan: z.array(Teks).max(30).optional(),
+  sumber: teksPendek.optional(),
+});
+
+export const Blok = z.discriminatedUnion('tipe', [
+  BlokParagraf, BlokSubjudul, BlokDaftar, BlokSorotan, BlokTabel, BlokGambar, BlokPindahHalaman,
+]);
+
+export const Bab = z.object({
+  /** Id stabil untuk kunci dan penyuntingan per bab. */
+  id: z.string().min(1).max(64),
+  judul: teksPendek,
+  /** Gambar pembatas jadi (unggahan), satu halaman penuh. */
+  pembatas: jalurAset.optional(),
+  balikPembatas: z.array(Blok).max(200).optional(),
+  blok: z.array(Blok).max(5000),
+});
+
+// --- Penutup ----------------------------------------------------------------
+
+export const Lampiran = z.object({ judul: teksPendek, blok: z.array(Blok).max(5000) });
+export const Penutup = z.object({
+  daftarPustaka: z.array(Teks).max(2000).optional(),
+  glosarium: z.array(z.object({ istilah: teksPendek, definisi: Teks })).max(2000).optional(),
+  lampiran: z.array(Lampiran).max(200).optional(),
+});
+
+// --- Publikasi --------------------------------------------------------------
+
+export const Publikasi = z.object({
+  versiSkema: z.literal(VERSI_SKEMA),
+  gaya: Gaya.optional(),
+  meta: Metadata,
+  kover: z.object({ depan: jalurAset.optional(), belakang: jalurAset.optional() }).optional(),
+  logoBps: jalurAset.optional(),
+  tim: z.array(PeranTim).max(50),
+  sambutan: Pengantar.extend({ judul: teksPendek.optional() }).optional(),
+  kataPengantar: Pengantar,
+  abstraksi: z.array(Teks).max(100).optional(),
+  /** Tampilkan Penjelasan Umum berisi legenda simbol baku §4.4.2. */
+  penjelasanUmum: z.boolean().optional(),
+  bab: z.array(Bab).max(100),
+  penutup: Penutup.optional(),
+});
+
+export type Potongan = z.infer<typeof Potongan>;
+export type Teks = z.infer<typeof Teks>;
+export type Gaya = z.infer<typeof Gaya>;
+export type Metadata = z.infer<typeof Metadata>;
+export type PeranTim = z.infer<typeof PeranTim>;
+export type Pengantar = z.infer<typeof Pengantar>;
+export type Blok = z.infer<typeof Blok>;
+export type BlokTabel = z.infer<typeof BlokTabel>;
+export type BlokGambar = z.infer<typeof BlokGambar>;
+export type Bab = z.infer<typeof Bab>;
+export type Penutup = z.infer<typeof Penutup>;
+export type Publikasi = z.infer<typeof Publikasi>;
+
+/** Semua path aset yang dirujuk oleh data publikasi. */
+export function asetDirujuk(p: Publikasi): Set<string> {
+  const s = new Set<string>();
+  const blok = (bs: Blok[] | undefined) => bs?.forEach((b) => { if (b.tipe === 'gambar') s.add(b.berkas); });
+  if (p.kover?.depan) s.add(p.kover.depan);
+  if (p.kover?.belakang) s.add(p.kover.belakang);
+  if (p.logoBps) s.add(p.logoBps);
+  for (const b of p.bab) {
+    if (b.pembatas) s.add(b.pembatas);
+    blok(b.balikPembatas);
+    blok(b.blok);
+  }
+  p.penutup?.lampiran?.forEach((l) => blok(l.blok));
+  return s;
+}

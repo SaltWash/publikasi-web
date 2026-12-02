@@ -4,12 +4,16 @@ Aplikasi web untuk menyusun publikasi BPS sesuai **Pedoman Pembuatan Publikasi B
 Pengguna hanya mengisi konten; ukuran kertas, margin, penomoran halaman, urutan bagian,
 dan aturan wajib lainnya diterapkan otomatis oleh template Typst.
 
-## Status: tahap 1 — template buku
+## Status
+
+- **Tahap 1 (selesai):** template buku Typst dan uji paginasi.
+- **Tahap 2 (selesai):** API (`apps/api`) untuk login, proyek, anggota dan peran, bab dengan kunci, aset, revisi, dan ekspor PDF.
 
 | Folder | Isi |
 |---|---|
 | `packages/template` | Template Typst `bps-buku` (`src/lib.typ`) beserta font bawaan |
-| `packages/model` | Skema konten publikasi (`src/types.ts`) |
+| `apps/api` | API Hono + PostgreSQL (PGlite saat pengembangan) |
+| `packages/model` | Skema konten (zod), data awal publikasi baru, validator pedoman |
 | `packages/render` | Perender Node: memetakan folder proyek ke `/proyek/` lalu mengompilasi ke PDF |
 | `examples/contoh` | Publikasi contoh **fiktif** (dibuat oleh `tools/buat-contoh.mjs`) |
 | `tools/` | Skrip render dan lembar kontak untuk pemeriksaan visual |
@@ -17,10 +21,36 @@ dan aturan wajib lainnya diterapkan otomatis oleh template Typst.
 ```bash
 npm install
 npm run contoh      # buat data contoh lalu render ke out/contoh.pdf
-npm test            # uji aturan paginasi pada PDF hasil
+npm run api         # API di http://localhost:8787 (PGlite di ./data)
+npm test            # uji paginasi template + uji end-to-end API
+npm run cek         # pemeriksaan tipe TypeScript
 ```
 
-Folder proyek berisi `data.json` (lihat `packages/model/src/types.ts`) dan folder `aset/`
+## API
+
+Konfigurasi lewat variabel lingkungan:
+
+| Variabel | Fungsi |
+|---|---|
+| `DATABASE_URL` | Koneksi PostgreSQL. Bila kosong, dipakai PGlite di `DATA_DIR/pglite`. |
+| `DATA_DIR` | Folder data. Default `./data`. |
+| `PORT` | Port server. Default `8787`. |
+| `NODE_ENV=production` | Mengaktifkan cookie `Secure`. |
+| `PENDAFTARAN_TERBUKA=1` | Mengizinkan pendaftaran terbuka. Bila tidak diisi, pengguna pertama menjadi admin dan akun lain dibuat oleh admin. |
+| `PERCAYAI_PROXY=1` | Memakai `X-Forwarded-For` untuk menentukan IP klien. |
+
+Peran per proyek, dari kewenangan terendah:
+- `pembaca`: melihat proyek dan mengekspor PDF.
+- `penulis`: menyunting isi bab yang sedang dikuncinya dan mengunggah aset.
+- `penyunting`: menyunting metadata, gaya, tim, pengantar, penutup, dan struktur bab. Dapat mengambil alih kunci bab dan memulihkan revisi.
+- `pemilik`: mengelola anggota dan menghapus proyek.
+
+Setiap penyimpanan menghasilkan revisi baru. Konflik dideteksi per bagian: dua orang
+boleh menyunting metadata dan bab yang berbeda secara bersamaan. Ekspor `final`
+menjalankan validator pedoman dan menolak dengan status 409 bila ada temuan wajib.
+Permintaan yang sama boleh diulang dengan `konfirmasi: true`.
+
+Folder proyek berisi `data.json` (lihat `packages/model/src/schema.ts`) dan folder `aset/`
 untuk gambar, pembatas bab, dan kover jadi.
 
 ## Yang diterapkan otomatis
@@ -42,6 +72,11 @@ untuk gambar, pembatas bab, dan kover jadi.
 
 ## Aset resmi
 
-Logo BPS, Garuda, dan logo kegiatan **tidak disertakan**. Placeholder bertanda `LOGO BPS`
-harus diganti dengan aset resmi (`logoBps` di `data.json`). Nama BPS memakai Arial Bold
-Italic. Bila Arial tidak terpasang, dipakai Liberation Sans yang metriknya identik.
+Logo BPS dan Garuda bawaan diambil dari Wikimedia Commons (domain publik di Indonesia).
+Keduanya bukan berkas asli SK Kepala BPS 248/2006; lihat `packages/template/assets/SUMBER.md`.
+Untuk menggantinya dengan berkas resmi, isi `logoBps` di `data.json` per proyek, atau
+timpa berkas di folder tersebut. Logo kegiatan (sensus, HUT RI) tidak disertakan.
+
+Nama BPS memakai Arial Bold Italic. Arial tidak disertakan karena lisensinya; bila
+terpasang di sistem, Arial dimuat otomatis, dan bila tidak dipakai Liberation Sans
+yang metriknya identik.

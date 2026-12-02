@@ -290,6 +290,7 @@ const data = {
   penjelasanUmum: true,
   bab: [
     {
+      id: 'bab-1',
       judul: 'Kependudukan',
       pembatas: 'aset/pembatas-1.svg',
       blok: [
@@ -313,6 +314,7 @@ const data = {
       ],
     },
     {
+      id: 'bab-2',
       judul: 'Ketenagakerjaan',
       pembatas: 'aset/pembatas-2.svg',
       blok: [
@@ -330,6 +332,7 @@ const data = {
       ],
     },
     {
+      id: 'bab-3',
       judul: 'Perekonomian',
       pembatas: 'aset/pembatas-3.svg',
       blok: [

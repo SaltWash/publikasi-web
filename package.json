@@ -8,7 +8,9 @@
   ],
   "scripts": {
     "contoh": "node tools/buat-contoh.mjs examples/contoh && node tools/render.mjs examples/contoh out/contoh.pdf",
-    "test": "node --test packages/*/test/*.test.mjs"
+    "api": "npm run dev -w @publikasi-bps/api",
+    "test": "node --test packages/*/test/*.test.mjs && npm test -w @publikasi-bps/api",
+    "cek": "tsc --noEmit -p packages/model && tsc --noEmit -p apps/api"
   },
   "devDependencies": {
     "@myriaddreamin/typst-ts-node-compiler": "^0.7.0"
