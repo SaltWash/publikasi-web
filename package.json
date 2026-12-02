@@ -1,0 +1,16 @@
+{
+  "name": "publikasi-bps-app",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "contoh": "node tools/buat-contoh.mjs examples/contoh && node tools/render.mjs examples/contoh out/contoh.pdf",
+    "test": "node --test packages/*/test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@myriaddreamin/typst-ts-node-compiler": "^0.7.0"
+  }
+}

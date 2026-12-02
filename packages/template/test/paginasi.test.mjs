@@ -1,0 +1,191 @@
+// Uji aturan paginasi Pedoman Pembuatan Publikasi BPS 2023 (§4.3) pada PDF hasil template.
+// Halaman disebut menurut urutan fisik: 1 = kover depan (rekto/ganjil).
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { buatKompilator, kompilasi, tanya } from '../../render/src/render.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+const CONTOH = path.join(ROOT, 'examples/contoh');
+
+if (!fs.existsSync(path.join(CONTOH, 'data.json'))) {
+  execFileSync('node', [path.join(ROOT, 'tools/buat-contoh.mjs'), CONTOH]);
+}
+const dataContoh = JSON.parse(fs.readFileSync(path.join(CONTOH, 'data.json'), 'utf8'));
+const compiler = buatKompilator();
+
+/** Kompilasi varian data contoh di folder sementara. */
+function render(ubah = (d) => d) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pub-bps-'));
+  fs.cpSync(path.join(CONTOH, 'aset'), path.join(dir, 'aset'), { recursive: true });
+  const data = ubah(structuredClone(dataContoh));
+  fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(data));
+  const { dokumen } = kompilasi(dir, compiler);
+  const ambil = (sel) => tanya(compiler, dokumen, sel).map((m) => m.value);
+  fs.rmSync(dir, { recursive: true });
+  return {
+    data,
+    r: ambil('<ringkasan>')[0],
+    folio: ambil('<folio-tercetak>'),
+    lanjutan: ambil('<lanjutan-tabel>'),
+    jumlah: ambil('<jumlah-halaman>')[0],
+  };
+}
+
+const romawi = (n) => {
+  const t = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
+  let s = '';
+  for (const [v, h] of t) while (n >= v) { s += h; n -= v; }
+  return s;
+};
+const ganjil = (p) => p % 2 === 1;
+
+/** Invarian yang wajib berlaku untuk semua varian. */
+function ujiInvarian({ data, r, folio, jumlah }) {
+  const judulBuku = data.meta.judulLengkap ?? [data.meta.judul, data.meta.wilayah, data.meta.tahunJudul].filter(Boolean).join(' ');
+
+  // Jumlah halaman kover ke kover genap; kover belakang di halaman genap terakhir.
+  assert.equal(r.totalHalaman % 2, 0, 'total halaman harus genap');
+  assert.ok(r.tanpaMarginal.includes(1) && r.tanpaMarginal.includes(2), 'kover depan dan baliknya tanpa folio');
+  assert.ok(r.tanpaMarginal.includes(r.totalHalaman), 'kover belakang tanpa folio');
+
+  // Judul utama = i di halaman fisik 3; awal isi (Arab 1) di halaman ganjil.
+  assert.equal(r.judulUtama, 3);
+  assert.ok(ganjil(r.awalIsi), 'isi harus mulai di halaman ganjil');
+  const nRomawi = r.awalIsi - r.judulUtama;
+  assert.equal(nRomawi % 2, 0, 'jumlah halaman romawi harus genap');
+
+  // Setiap komponen/bab/bagian penutup mulai di halaman ganjil.
+  for (const p of r.mulai) assert.ok(ganjil(p), `komponen mulai di halaman genap ${p}`);
+  for (const p of r.awalBab) assert.ok(ganjil(p), `pembuka bab/bagian di halaman genap ${p}`);
+
+  // Nomor i–iii (judul, katalog, tim) tidak dicetak; folio pertama tercetak ≥ v.
+  const tercetak = new Map(folio.map((f) => [f.hal, f]));
+  for (let p = 1; p < r.awalFolio; p++) assert.ok(!tercetak.has(p), `folio tercetak di hal ${p} sebelum kata sambutan/pengantar`);
+  assert.ok(ganjil(r.awalFolio));
+
+  // Halaman tanpa marginal (kover, pembatas, balik pembatas) tanpa folio.
+  for (const p of r.tanpaMarginal) assert.ok(!tercetak.has(p), `folio tercetak di halaman tanpa marginal ${p}`);
+
+  // Halaman pengisi (antara <akhir> dan <mulai>) tidak bernomor, tetapi tetap dihitung:
+  // folio = posisi fisik relatif (romawi dari judul utama, Arab dari awal isi).
+  for (const f of folio) {
+    if (f.hal < r.awalIsi) assert.equal(f.folio, romawi(f.hal - r.judulUtama + 1), `folio romawi hal ${f.hal}`);
+    else assert.equal(f.folio, String(f.hal - r.awalIsi + 1), `folio Arab hal ${f.hal}`);
+    assert.ok(f.hal <= r.akhirIsi, `folio tercetak setelah halaman berisi terakhir (hal ${f.hal})`);
+  }
+  // Tidak ada folio di halaman pengisi: setiap halaman bernomor harus berada di dalam komponen.
+  const tanda = [...r.mulai.map((p) => [p, 0]), ...r.akhir.map((p) => [p, 1])].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const f of folio) {
+    const sebelum = tanda.filter(([p]) => p < f.hal);
+    const mulaiDiSini = r.mulai.includes(f.hal);
+    assert.ok(mulaiDiSini || sebelum.length === 0 || sebelum.at(-1)[1] === 0, `folio di halaman pengisi ${f.hal}`);
+  }
+
+  // Bagian awal tanpa running title; isi: genap = judul buku, ganjil = judul bab; pembuka bab tanpa running title.
+  for (const f of folio) {
+    if (f.hal < r.awalIsi || r.awalBab.includes(f.hal)) { assert.equal(f.rt, null, `running title di hal ${f.hal}`); continue; }
+    if (!ganjil(f.hal)) assert.equal(f.rt, judulBuku, `running title genap hal ${f.hal}`);
+    else {
+      const bagian = r.judulBagian.filter((h) => h.hal <= f.hal).at(-1);
+      assert.equal(f.rt, bagian.judul, `running title ganjil hal ${f.hal}`);
+    }
+  }
+
+  // Jumlah halaman katalog = romawi+Arab sampai halaman berisi terakhir.
+  // (Aturan "romawi ≤ Arab" bergantung pada banyaknya konten, jadi diuji pada
+  // publikasi contoh saja dan menjadi peringatan validator, bukan invarian.)
+  const nArab = r.akhirIsi - r.awalIsi + 1;
+  assert.deepEqual(jumlah, { romawi: nRomawi, arab: nArab });
+
+  // Setelah halaman berisi terakhir: 1 halaman (bila terakhir genap) atau 2 (bila ganjil) sebelum kover belakang.
+  const sisa = r.totalHalaman - r.akhirIsi - 1;
+  assert.equal(sisa, ganjil(r.akhirIsi) ? 2 : 1, 'halaman balik kover belakang');
+
+  // Bab dengan pembatas: pembatas ganjil, balik genap tanpa folio, teks bab ganjil berikutnya.
+  const bab = r.judulBagian.filter((h) => data.bab.some((b) => b.judul === h.judul));
+  data.bab.forEach((b, i) => {
+    const h = bab[i];
+    assert.ok(ganjil(h.hal), `bab ${b.judul} mulai di halaman genap`);
+    if (b.pembatas) {
+      assert.ok(r.tanpaMarginal.includes(h.hal) && r.tanpaMarginal.includes(h.hal + 1), `pembatas bab ${b.judul}`);
+      assert.ok(r.awalBab.includes(h.hal + 2), `teks bab ${b.judul} harus mulai setelah balik pembatas`);
+    } else {
+      assert.ok(r.awalBab.includes(h.hal), `teks bab ${b.judul} tanpa pembatas`);
+    }
+  });
+}
+
+describe('publikasi contoh (A4, dengan pembatas)', () => {
+  const hasil = render();
+  test('invarian paginasi', () => ujiInvarian(hasil));
+  test('jumlah halaman romawi tidak melebihi Arab', () => {
+    assert.ok(hasil.jumlah.romawi <= hasil.jumlah.arab, JSON.stringify(hasil.jumlah));
+  });
+  test('daftar tabel dan gambar dibuat karena masing-masing ≥ 3', () => {
+    const judul = hasil.r.judulBagian.map((h) => h.judul);
+    assert.ok(judul.includes('Daftar Tabel'));
+    assert.ok(judul.includes('Daftar Gambar'));
+    assert.ok(!judul.includes('Daftar Lampiran'), 'lampiran < 3 tidak perlu daftar');
+  });
+  test('tabel panjang berlanjut dengan judul "Lanjutan Tabel"', () => {
+    assert.ok(hasil.lanjutan.length >= 1);
+    assert.ok(hasil.lanjutan.every((l) => l.nomor === '1.2'), JSON.stringify(hasil.lanjutan));
+  });
+});
+
+describe('varian', () => {
+  test('tanpa pembatas, A5, folio di header', () => {
+    ujiInvarian(render((d) => {
+      d.gaya.kertas = 'A5';
+      d.gaya.posisiFolio = 'header';
+      d.bab.forEach((b) => delete b.pembatas);
+      return d;
+    }));
+  });
+  test('tanpa penjelasan umum dan penutup, dengan sambutan dan abstraksi', () => {
+    ujiInvarian(render((d) => {
+      d.penjelasanUmum = false;
+      delete d.penutup;
+      d.sambutan = { ...d.kataPengantar, nama: 'Nama Pemberi Sambutan (contoh)' };
+      d.abstraksi = ['Abstraksi contoh.'];
+      return d;
+    }));
+  });
+  test('buku pusat dengan Garuda di kover placeholder', () => {
+    ujiInvarian(render((d) => {
+      d.meta.garuda = true;
+      d.meta.wilayah = undefined;
+      d.meta.penerbit.wilayah = undefined;
+      return d;
+    }));
+  });
+  test('daftar tabel/gambar tidak dibuat bila < 3', () => {
+    const h = render((d) => {
+      d.bab = d.bab.slice(1, 2); // satu bab: 1 tabel, 1 gambar
+      return d;
+    });
+    ujiInvarian(h);
+    const judul = h.r.judulBagian.map((x) => x.judul);
+    assert.ok(!judul.includes('Daftar Tabel'));
+    assert.ok(!judul.includes('Daftar Gambar'));
+  });
+});
+
+describe('format angka Indonesia', () => {
+  const kasus = [
+    [1234567, 0, '1.234.567'], [1234.5, 2, '1.234,50'], [-12.345, 2, '-12,35'],
+    [0.004, 2, '0,00'], [999, null, '999'], [70.6, null, '70,6'], ['...', null, '...'], ['–', 2, '–'],
+  ];
+  test('titik ribuan, koma desimal, minus berdempetan', () => {
+    const src = `#import "/src/util.typ": format-angka\n` + kasus.map(([v, d], i) =>
+      `#metadata(format-angka(${typeof v === 'string' ? JSON.stringify(v) : v}, desimal: ${d ?? 'none'}))<a${i}>`).join('\n');
+    const res = compiler.compile({ mainFileContent: src });
+    assert.ok(!res.hasError());
+    kasus.forEach(([, , harap], i) => assert.equal(tanya(compiler, res.result, `<a${i}>`)[0].value, harap));
+  });
+});

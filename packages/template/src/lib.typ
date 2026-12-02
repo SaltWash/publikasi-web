@@ -1,0 +1,740 @@
+// Template buku publikasi BPS — Pedoman Pembuatan Publikasi BPS 2023.
+//
+// Template menerima data konten (lihat packages/model/src/types.ts) dan
+// menerapkan semua aturan wajib secara otomatis:
+// - urutan bagian awal, isi, dan penutup (§4.1)
+// - halaman bernomor ganjil/genap, romawi lalu Arab, halaman pengisi (§4.3)
+// - running title, folio, penomoran bab/subbab/tabel/gambar (§4.3–4.4)
+// - halaman judul, katalog, tim, pengantar, daftar isi/tabel/gambar (§4.2.6)
+// - kover depan/belakang dari desain jadi unggahan, atau placeholder panduan.
+
+#import "util.typ": *
+
+// ---------------------------------------------------------------------------
+// Konstanta pedoman
+// ---------------------------------------------------------------------------
+
+/// Biru nama BPS: CMYK 100/0/0/0 (Pedoman hlm. 66, Bab 5).
+#let biru-bps = cmyk(100%, 0%, 0%, 0%)
+/// Font nama BPS: Arial Bold Italic. Liberation Sans memiliki metrik identik
+/// dengan Arial dan dipakai bila Arial tidak tersedia.
+#let font-nama-bps = ("Arial", "Liberation Sans")
+
+#let ukuran-kertas = (
+  "A4": (21cm, 29.7cm),
+  "A5": (14.8cm, 21cm),
+  "B5-JIS": (18.2cm, 25.7cm),
+  "B5-ISO": (17.6cm, 25cm),
+)
+
+#let simbol-baku = (
+  ("...", "Data tidak tersedia"),
+  ("–", "Tidak ada atau nol mutlak"),
+  ("~0", "Data dapat diabaikan atau sangat kecil"),
+  ("NA", "Data tidak dapat ditampilkan"),
+  ("e", "Angka estimasi"),
+  ("r", "Angka diperbaiki"),
+  ("*", "Angka sementara"),
+  ("**", "Angka sangat sementara"),
+  ("***", "Angka sangat sangat sementara"),
+)
+
+// ---------------------------------------------------------------------------
+// Penanda (metadata) untuk aturan halaman
+// ---------------------------------------------------------------------------
+// <mulai>/<akhir>   awal dan akhir setiap komponen; halaman di antara <akhir>
+//                   dan <mulai> berikutnya adalah halaman pengisi (dihitung,
+//                   tanpa nomor tercetak).
+// <tanpa-marginal>  halaman tanpa folio dan running title (kover, pembatas).
+// <awal-bab>        halaman pembuka bab/bagian: folio tanpa running title.
+
+#let m-mulai = [#metadata("mulai")<mulai>]
+#let m-akhir = [#metadata("akhir")<akhir>]
+#let m-tanpa-marginal = [#metadata("tanpa-marginal")<tanpa-marginal>]
+#let m-awal-bab = [#metadata("awal-bab")<awal-bab>]
+
+#let ada-di-hal(lbl, p) = query(lbl).any(m => m.location().page() == p)
+
+/// Halaman fisik awal isi (halaman Arab 1).
+#let hal-awal-isi() = {
+  let q = query(<awal-isi>)
+  if q.len() == 0 { 999999 } else { q.first().location().page() }
+}
+
+#let hal-judul-utama() = {
+  let q = query(<judul-utama>)
+  if q.len() == 0 { 3 } else { q.first().location().page() }
+}
+
+/// Nomor halaman untuk halaman fisik p: romawi kecil sejak judul utama (= i),
+/// Arab sejak awal isi (= 1). Dihitung dari posisi fisik, bukan counter(page),
+/// karena header dievaluasi sebelum pembaruan counter di halaman yang sama dan
+/// halaman pengisi tetap harus terhitung.
+#let folio-untuk(p) = {
+  let isi = hal-awal-isi()
+  if p < isi { numbering("i", p - hal-judul-utama() + 1) } else { str(p - isi + 1) }
+}
+
+/// Nomor halaman tercetak untuk lokasi: romawi kecil di bagian awal, Arab di isi.
+#let nomor-hal(loc) = folio-untuk(loc.page())
+
+// ---------------------------------------------------------------------------
+// Template
+// ---------------------------------------------------------------------------
+
+#let buku(data, aset: p => "/proyek/" + p) = {
+  let g = data.at("gaya", default: (:))
+  let meta = data.meta
+
+  // --- Geometri halaman ----------------------------------------------------
+  let kertas = g.at("kertas", default: "A4")
+  let (W, H) = if type(kertas) == str { ukuran-kertas.at(kertas) } else {
+    (kertas.lebarCm * 1cm, kertas.tinggiCm * 1cm)
+  }
+  if g.at("orientasi", default: "potret") == "lanskap" { (W, H) = (H, W) }
+  // Margin proporsional; inside margin selalu ≥ 1,5 cm (§4.3).
+  let M = (
+    inside: calc.max(W * 0.14, 1.5cm),
+    outside: W * 0.10,
+    top: H * 0.085,
+    bottom: H * 0.095,
+  )
+  let lebar-teks = W - M.inside - M.outside
+  let tinggi-teks = H - M.top - M.bottom
+
+  // --- Tipografi -----------------------------------------------------------
+  let font-teks = g.at("fontTeks", default: "Noto Serif")
+  let font-judul = g.at("fontJudul", default: "Noto Sans")
+  let ukuran = g.at("ukuranTeksPt", default: if W < 16cm { 9.5 } else { 10.5 }) * 1pt
+  let aksen = if g.at("warnaAksen", default: none) != none { rgb(g.warnaAksen) } else { cmyk(100%, 60%, 0%, 12%) }
+  let gaya-tabel = g.at("gayaTabel", default: "monokrom")
+  let per-bab = g.at("penomoranTabelGambar", default: "per-bab") == "per-bab"
+  let fmt-bab = n => if g.at("nomorBab", default: "arab") == "romawi" { numbering("I", n) } else { str(n) }
+  let label-bab = g.at("labelBab", default: true)
+  let posisi-folio = g.at("posisiFolio", default: "footer")
+
+  let judul-buku = judul-lengkap(meta)
+  let edisi = teks-edisi(meta)
+
+  // --- Penanda halaman penuh (kover, pembatas) ----------------------------
+  let penuh(isi) = context {
+    let ganjil = calc.odd(here().page())
+    place(top + left, dx: -(if ganjil { M.inside } else { M.outside }), dy: -M.top,
+      block(width: W, height: H, clip: true, isi))
+  }
+
+  // --- Folio dan running title -------------------------------------------
+  let marginal() = context {
+    let p = here().page()
+    if ada-di-hal(<tanpa-marginal>, p) { return }
+    // Sebelum folio pertama (judul utama, katalog, tim): nomor tidak dicetak.
+    let q-folio = query(<awal-folio>)
+    if q-folio.len() == 0 or p < q-folio.first().location().page() { return }
+    // Setelah halaman berisi terakhir: tanpa nomor.
+    let q-akhir = query(<akhir-isi>)
+    if q-akhir.len() > 0 and p > q-akhir.first().location().page() { return }
+    // Halaman pengisi: penanda terakhir sebelum halaman ini adalah <akhir>.
+    let tanda = query(selector(<mulai>).or(<akhir>))
+    let sebelum = tanda.filter(m => m.location().page() < p)
+    let mulai-di-sini = tanda.any(m => m.location().page() == p and m.value == "mulai")
+    if not mulai-di-sini and sebelum.len() > 0 and sebelum.last().value == "akhir" { return }
+
+    let di-isi = p >= hal-awal-isi()
+    let folio = folio-untuk(p)
+    let ganjil = calc.odd(p)
+
+    // Running title hanya pada isi dan penutup, tidak pada halaman pembuka bab.
+    let rt = none
+    if di-isi and not ada-di-hal(<awal-bab>, p) {
+      if ganjil {
+        let hs = query(heading.where(level: 1)).filter(h => h.location().page() <= p)
+        if hs.len() > 0 { rt = hs.last().body }
+      } else { rt = judul-buku }
+    }
+
+    set text(font: font-judul, size: ukuran * 0.82)
+    let f = text(weight: "bold", fill: aksen, folio)
+    let r = if rt != none { text(fill: luma(35%), rt) }
+    let isi = if ganjil {
+      align(right, { r; if rt != none { h(0.8em); text(fill: luma(70%))[|]; h(0.8em) }; f })
+    } else {
+      align(left, { f; if rt != none { h(0.8em); text(fill: luma(70%))[|]; h(0.8em) }; r })
+    }
+    [#metadata((hal: p, folio: folio, rt: if rt == none { none } else if type(rt) == str { rt } else { rt.text }))<folio-tercetak>]
+    isi
+  }
+
+  // --- Pengaturan dokumen ---------------------------------------------------
+  set document(title: judul-buku, author: meta.penerbit.nama)
+  set page(
+    width: W, height: H,
+    margin: (inside: M.inside, outside: M.outside, top: M.top, bottom: M.bottom),
+    binding: left,
+    header: if posisi-folio == "header" { marginal() },
+    footer: if posisi-folio != "header" { marginal() },
+  )
+  set text(font: font-teks, size: ukuran, lang: "id", region: "ID", hyphenate: true)
+  set par(justify: true, leading: 0.68em, spacing: 1.05em)
+  set list(indent: 0.6em, body-indent: 0.6em)
+  set enum(indent: 0.6em, body-indent: 0.6em)
+
+  // Bab, subbab (Arab bertitik, tanpa titik akhir; maks. tiga tingkat subbab).
+  let bab-ctr = counter("bab")
+  set heading(numbering: (..n) => {
+    let v = n.pos()
+    let b = bab-ctr.get().first()
+    if v.len() == 1 { fmt-bab(b) } else { (str(b), ..v.slice(1).map(str)).join(".") }
+  })
+  show heading: set text(font: font-judul, fill: aksen)
+  show heading.where(level: 1): it => {
+    set text(size: ukuran * 2, weight: "bold")
+    block(below: 1.6em, it.body)
+  }
+  show heading.where(level: 2): it => {
+    set text(size: ukuran * 1.3, weight: "bold")
+    block(above: 1.8em, below: 1em, sticky: true, {
+      if it.numbering != none { counter(heading).display(it.numbering); h(0.8em) }
+      it.body
+    })
+  }
+  show heading.where(level: 3): it => {
+    set text(size: ukuran * 1.12, weight: "bold")
+    block(above: 1.5em, below: 0.9em, sticky: true, {
+      if it.numbering != none { counter(heading).display(it.numbering); h(0.7em) }
+      it.body
+    })
+  }
+  show heading.where(level: 4): it => {
+    set text(size: ukuran, weight: "bold", style: "italic")
+    block(above: 1.3em, below: 0.8em, sticky: true, {
+      if it.numbering != none { counter(heading).display(it.numbering); h(0.6em) }
+      it.body
+    })
+  }
+
+  // Tabel dan gambar: nomor Arab per bab atau per buku, tanpa titik akhir.
+  set figure(numbering: n => if per-bab { str(bab-ctr.get().first()) + "." + str(n) } else { str(n) })
+  set figure(gap: 0.7em)
+  show figure.where(kind: table): set figure.caption(position: top)
+  show figure.where(kind: table): set block(breakable: true)
+  show figure.caption: it => context {
+    set text(font: font-judul, size: ukuran * 0.92)
+    set par(justify: false)
+    align(left, grid(columns: (auto, 1fr), column-gutter: 0.8em,
+      text(weight: "bold", fill: aksen)[#it.supplement #it.counter.display(it.numbering)],
+      text(weight: "bold", it.body)))
+  }
+
+  // Entri daftar isi/tabel/gambar dengan nomor halaman romawi atau Arab.
+  show outline.entry: it => context {
+    let loc = it.element.location()
+    let isi = it.indented(it.prefix(), [#it.body() #box(width: 1fr, it.fill) #h(0.3em) #nomor-hal(loc)])
+    if it.level == 1 and it.element.func() == heading {
+      block(above: 1.1em, text(weight: "bold", link(loc, isi)))
+    } else { link(loc, isi) }
+  }
+  set outline(indent: auto)
+
+  // ---------------------------------------------------------------------------
+  // Blok isi
+  // ---------------------------------------------------------------------------
+
+  let catatan-sumber(b) = {
+    set text(size: ukuran * 0.82)
+    set par(justify: false, spacing: 0.4em)
+    let cat = b.at("catatan", default: none)
+    if cat != none and cat.len() > 0 {
+      block(width: 100%, above: 0.5em, align(left, grid(columns: (auto, 1fr), column-gutter: 0.4em,
+        [Catatan:], { for c in cat { block(below: 0.25em, teks(c)) } })))
+    }
+    let s = b.at("sumber", default: none)
+    if s != none and s != "" {
+      block(width: 100%, above: 0.35em, align(left, grid(columns: (auto, 1fr), column-gutter: 0.4em,
+        [Sumber:], [#s])))
+    }
+  }
+
+  let tabel(b, bernomor: true) = {
+    let kepala = b.kepala
+    let n-data = kepala.first().map(c => c.at("rentangKolom", default: 1)).sum()
+    let n-kol = 1 + n-data
+    let n-baris-kepala = kepala.len()
+    let desimal = b.at("desimal", default: ())
+    let lebar = b.at("lebarKolom", default: none)
+    let kolom = if lebar != none { lebar.map(x => x * 1fr) } else { (2.6fr,) + (1fr,) * n-data }
+    let warna = gaya-tabel == "warna"
+    let isi-kepala = if warna { aksen.lighten(85%) } else { none }
+    let garis-tebal = 0.8pt + black
+    let garis-tipis = 0.5pt + black
+
+    // Garis bawah sebagian untuk kepala kelompok (baris kepala pertama).
+    let garis-kelompok = ()
+    let x = 1
+    for c in kepala.first() {
+      let span = c.at("rentangKolom", default: 1)
+      if span > 1 and n-baris-kepala > 1 {
+        garis-kelompok.push(table.hline(y: 2, start: x, end: x + span, stroke: 0.4pt + black))
+      }
+      x += span
+    }
+
+    let sel-kepala = ()
+    for (i, baris) in kepala.enumerate() {
+      if i == 0 {
+        sel-kepala.push(table.cell(rowspan: n-baris-kepala, align: left + horizon, fill: isi-kepala, [#b.judulStub]))
+      }
+      for c in baris {
+        sel-kepala.push(table.cell(
+          colspan: c.at("rentangKolom", default: 1), rowspan: c.at("rentangBaris", default: 1),
+          align: center + horizon, fill: isi-kepala, [#c.teks]))
+      }
+    }
+
+    let sel-isi = ()
+    for r in b.baris {
+      let tb = r.at("tebal", default: false)
+      let st = pad(left: r.at("tingkat", default: 0) * 1em, teks(r.stub))
+      sel-isi.push(table.cell(align: left, if tb { strong(st) } else { st }))
+      for (i, v) in r.nilai.enumerate() {
+        let s = format-angka(v, desimal: desimal.at(i, default: none))
+        // Rata kanan; bila uraian stub lebih dari satu baris, angka sejajar baris terakhir.
+        sel-isi.push(table.cell(align: right + bottom, inset: (right: 1.1em, rest: 0.42em), if tb { strong(s) } else { s }))
+      }
+    }
+
+    let lanjutan = table.cell(colspan: n-kol, inset: 0pt, stroke: none, align: left, context {
+      let awal = query(selector(<awal-tabel>).before(here()))
+      if awal.len() > 0 and awal.last().location().page() != here().page() {
+        let loc = awal.last().location()
+        let nomor = if per-bab {
+          str(bab-ctr.at(loc).first()) + "." + str(counter(figure.where(kind: table)).at(loc).first())
+        } else { str(counter(figure.where(kind: table)).at(loc).first()) }
+        pad(bottom: 0.55em, text(font: font-judul, weight: "bold", fill: aksen, size: ukuran * 0.92)[Lanjutan Tabel #nomor])
+        [#metadata((nomor: nomor, hal: here().page()))<lanjutan-tabel>]
+      }
+    })
+
+    let t = {
+      set text(size: ukuran * 0.86)
+      set par(justify: false, leading: 0.5em)
+      table(
+        columns: kolom,
+        stroke: none,
+        inset: (x: 0.42em, y: 0.36em),
+        table.header(
+          repeat: true,
+          lanjutan,
+          table.hline(stroke: garis-tebal),
+          ..sel-kepala,
+          ..garis-kelompok,
+          table.hline(stroke: garis-tipis),
+          ..range(1, n-kol + 1).map(i => table.cell(align: center, fill: isi-kepala,
+            text(size: ukuran * 0.74, style: "italic")[(#i)])),
+          table.hline(stroke: garis-tipis),
+        ),
+        ..sel-isi,
+        table.hline(stroke: garis-tebal),
+      )
+    }
+
+    let badan = {
+      if bernomor [#metadata("awal-tabel")<awal-tabel>]
+      t
+      catatan-sumber(b)
+    }
+    if bernomor {
+      figure(kind: table, supplement: [Tabel], caption: [#b.judul], badan)
+    } else {
+      block(width: 100%, badan)
+    }
+  }
+
+  let gambar(b) = {
+    let w = (penuh: 100%, "tiga-perempat": 75%, setengah: 50%).at(b.at("lebar", default: "penuh"))
+    align(center, block(width: w, figure(
+      kind: image, supplement: [Gambar],
+      caption: figure.caption(position: bottom, [#b.judul]),
+      { image(aset(b.berkas), width: 100%); catatan-sumber(b) },
+    )))
+  }
+
+  let blok(b, bernomor: true) = {
+    let t = b.tipe
+    if t == "paragraf" { par(teks(b.teks)) }
+    else if t == "subjudul" {
+      if bernomor { heading(level: b.tingkat + 1, b.teks) }
+      else { heading(level: b.tingkat + 1, numbering: none, outlined: false, b.teks) }
+    }
+    else if t == "daftar" {
+      if b.at("berurut", default: false) { enum(..b.butir.map(teks)) } else { list(..b.butir.map(teks)) }
+    }
+    else if t == "sorotan" {
+      block(width: 100%, fill: aksen.lighten(90%), inset: 1em, radius: 3pt, above: 1.4em, below: 1.4em, {
+        set par(spacing: 0.7em)
+        if b.at("judul", default: none) != none {
+          text(font: font-judul, weight: "bold", fill: aksen, b.judul); parbreak()
+        }
+        for p in b.teks { par(teks(p)) }
+      })
+    }
+    else if t == "tabel" {
+      if b.at("lanskap", default: false) {
+        pagebreak(weak: true)
+        rotate(-90deg, reflow: true, block(width: tinggi-teks, height: lebar-teks, tabel(b, bernomor: bernomor)))
+        pagebreak(weak: true)
+      } else { tabel(b, bernomor: bernomor) }
+    }
+    else if t == "gambar" { gambar(b) }
+    else if t == "pindah-halaman" { pagebreak(weak: true) }
+    else { panic("Tipe blok tidak dikenal: " + t) }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Unsur identitas
+  // ---------------------------------------------------------------------------
+
+  // Logo BPS bawaan: assets/logo-bps.svg (lihat assets/SUMBER.md). Proyek dapat
+  // menggantinya dengan berkas resmi internal melalui `logoBps`.
+  let logo-bps(ukuran-logo) = {
+    let l = data.at("logoBps", default: none)
+    image(if l != none { aset(l) } else { "/assets/logo-bps.svg" }, height: ukuran-logo)
+  }
+
+  let nama-bps(ukuran-nama, warna: biru-bps) = {
+    set text(font: font-nama-bps, weight: "bold", style: "italic", fill: warna, size: ukuran-nama)
+    set par(leading: 0.3em, justify: false)
+    let w = meta.penerbit.at("wilayah", default: none)
+    upper[Badan Pusat Statistik]
+    if w != none { linebreak(); upper(w) }
+  }
+
+  let identitas-bps(ukuran-nama, warna: biru-bps) = grid(
+    columns: 2, column-gutter: 0.5em, align: horizon,
+    logo-bps(ukuran-nama * 2.5), nama-bps(ukuran-nama, warna: warna),
+  )
+
+  let blok-katalog-kanan(ukuran-k) = {
+    set text(font: font-judul, size: ukuran-k)
+    align(right, {
+      [Katalog: #meta.katalog]
+      if meta.at("issn", default: none) != none { linebreak(); [ISSN #meta.issn] }
+    })
+  }
+
+  let blok-judul(skala) = {
+    set par(justify: false, leading: 0.35em)
+    text(font: font-judul, weight: "bold", size: ukuran * 2.6 * skala, fill: aksen, judul-buku)
+    if meta.at("anakJudul", default: none) != none {
+      v(0.4em); text(font: font-judul, size: ukuran * 1.4 * skala, meta.anakJudul)
+    }
+    if edisi != none { v(0.6em); text(font: font-judul, size: ukuran * 1.05 * skala, edisi) }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Kover (desain jadi unggahan, atau placeholder panduan)
+  // ---------------------------------------------------------------------------
+
+  let label-zona(isi) = { set par(justify: false); text(font: font-judul, size: 6.5pt, fill: luma(45%), isi) }
+  let zona(lebar, tinggi, keterangan) = box(width: lebar, height: tinggi,
+    stroke: (paint: luma(60%), dash: "dashed", thickness: 0.6pt), inset: 4pt, label-zona(keterangan))
+
+  let kover-depan-placeholder() = block(width: W, height: H, fill: luma(96%), inset: (x: 1.6cm, y: 1.4cm), {
+    place(center + horizon, rotate(-35deg, text(font: font-judul, size: 34pt, weight: "bold", fill: luma(88%))[PLACEHOLDER KOVER]))
+    // Garuda hanya untuk buku eksternal pusat yang ditandatangani Kepala BPS (§4.2.1).
+    if meta.at("garuda", default: false) {
+      place(top + left, image("/assets/garuda-pancasila.svg", height: 2.4cm))
+    }
+    place(top + right, blok-katalog-kanan(10pt))
+    place(left + horizon, dy: -1cm, block(width: W - 3.2cm, {
+      blok-judul(1.15)
+      v(1.2em)
+      zona(100%, 5cm)[Area ilustrasi bebas (foto/vektor/grafis), logo kegiatan bila ada]
+    }))
+    place(bottom + left, identitas-bps(11pt))
+    place(bottom + right, label-zona[Kover depan: unggah desain jadi \ ukuran #angka-cm(W / 1cm) × #angka-cm(H / 1cm) cm])
+  })
+
+  let kover-belakang-placeholder() = block(width: W, height: H, fill: luma(96%), inset: (x: 1.6cm, y: 1.4cm), {
+    place(center + horizon, rotate(-35deg, text(font: font-judul, size: 34pt, weight: "bold", fill: luma(88%))[PLACEHOLDER KOVER]))
+    place(top + right, zona(3cm, 2cm)[Logo sensus/promosi resmi bila berlaku])
+    place(center + horizon, text(font: font-judul, weight: "bold", size: 16pt, fill: aksen)[DATA MENCERDASKAN BANGSA])
+    place(bottom + left, block(width: W * 0.55, {
+      identitas-bps(9pt)
+      v(0.6em)
+      set text(font: font-judul, size: 7.5pt)
+      set par(justify: false, leading: 0.4em)
+      let pn = meta.penerbit
+      [#pn.alamat]
+      if pn.at("kodePos", default: none) != none [ #pn.kodePos]
+      if pn.at("telepon", default: none) != none [ \ Telp.: #pn.telepon]
+      if pn.at("faks", default: none) != none [, Faks.: #pn.faks]
+      if pn.at("situs", default: none) != none [ \ Situs: #pn.situs]
+      if pn.at("surel", default: none) != none [ \ Surel: #pn.surel]
+    }))
+    let kode = if meta.at("issn", default: none) != none { "ISSN " + meta.issn } else if meta.at("isbn", default: none) != none { "ISBN " + meta.isbn } else { none }
+    if kode != none {
+      place(bottom + right, box(width: 4.2cm, height: 2.4cm, fill: white, stroke: 0.5pt + luma(60%), inset: 5pt,
+        align(center + horizon, label-zona[Barcode #kode \ hitam di atas putih])))
+    }
+  })
+
+  let kover(sisi) = {
+    let k = data.at("kover", default: (:))
+    let berkas = if k == none { none } else { k.at(sisi, default: none) }
+    penuh(if berkas != none { image(aset(berkas), width: W, height: H, fit: "cover") }
+      else if sisi == "depan" { kover-depan-placeholder() } else { kover-belakang-placeholder() })
+    m-tanpa-marginal
+  }
+
+  // ---------------------------------------------------------------------------
+  // Bagian awal
+  // ---------------------------------------------------------------------------
+
+  let judul-bagian(judul) = heading(level: 1, numbering: none, outlined: true, judul)
+
+  let halaman-judul() = {
+    [#metadata("judul-utama")<judul-utama>]
+    block(width: 100%, height: 100%, {
+      place(top + right, blok-katalog-kanan(ukuran * 0.95))
+      place(left + horizon, dy: -1.5cm, block(width: 100%, blok-judul(1)))
+      place(bottom + left, identitas-bps(ukuran * 1.05))
+    })
+  }
+
+  let halaman-katalog() = {
+    set par(justify: false)
+    let baris(label, nilai) = if nilai != none and nilai != "" {
+      block(below: 0.85em, { text(weight: "bold", label); linebreak(); nilai })
+    }
+    block(width: 100%, height: 100%, {
+      text(font: font-judul, weight: "bold", size: ukuran * 1.35, fill: aksen, judul-buku)
+      if meta.at("anakJudul", default: none) != none { linebreak(); text(font: font-judul, meta.anakJudul) }
+      if edisi != none { linebreak(); text(font: font-judul, edisi) }
+      v(1.4em)
+      set text(size: ukuran * 0.92)
+      baris("Katalog:", meta.katalog)
+      baris("ISSN:", meta.at("issn", default: none))
+      baris("ISBN:", meta.at("isbn", default: none))
+      baris("Nomor Publikasi:", meta.nomorPublikasi)
+      baris("Ukuran Buku:", angka-cm(W / 1cm) + " cm × " + angka-cm(H / 1cm) + " cm")
+      baris("Jumlah Halaman:", context {
+        let awal = query(<judul-utama>).first().location().page()
+        let romawi = hal-awal-isi() - awal
+        let qa = query(<akhir-isi>)
+        let arab = if qa.len() > 0 { qa.first().location().page() - hal-awal-isi() + 1 } else { 0 }
+        [#numbering("i", romawi)+#arab halaman#metadata((romawi: romawi, arab: arab))<jumlah-halaman>]
+      })
+      baris("Penyusun Naskah:", meta.penyusunNaskah)
+      baris("Penyunting:", meta.penyunting)
+      baris("Pembuat Kover:", meta.pembuatKover)
+      baris("Penerbit:", "©" + meta.penerbit.nama)
+      baris("Dicetak oleh:", meta.at("dicetakOleh", default: none))
+      baris("Sumber Ilustrasi:", meta.at("sumberIlustrasi", default: none))
+      if meta.at("cetakan", default: none) != none { baris("Cetakan:", meta.cetakan) }
+      place(bottom + left, block(width: 100%, text(size: ukuran * 0.85,
+        [Dilarang mereproduksi dan/atau menggandakan sebagian atau seluruh isi buku ini untuk tujuan komersial tanpa izin tertulis dari #meta.penerbit.nama])))
+    })
+  }
+
+  let halaman-tim() = {
+    set par(justify: false)
+    text(font: font-judul, weight: "bold", size: ukuran * 1.6, fill: aksen)[Tim Penyusun]
+    v(0.3em)
+    text(font: font-judul, judul-buku)
+    if edisi != none { linebreak(); text(font: font-judul, edisi) }
+    if meta.at("issn", default: none) != none { linebreak(); text(font: font-judul)[ISSN #meta.issn] }
+    v(1.6em)
+    for r in data.tim {
+      block(below: 1em, breakable: false, {
+        text(weight: "bold", r.peran + ":"); linebreak()
+        r.nama.join("\n")
+      })
+    }
+  }
+
+  let pengantar(d, judul) = {
+    judul-bagian(judul)
+    for p in d.paragraf { par(teks(p)) }
+    v(1.8em)
+    align(right, block(width: 60%, {
+      set par(justify: false)
+      align(left, {
+        [#d.at("tempat", default: meta.penerbit.kota), #d.bulanTahun]; linebreak()
+        [#d.jabatan]
+        v(2.4cm) // ruang tanda tangan; tidak disimulasikan
+        strong(d.nama)
+      })
+    }))
+  }
+
+  let penjelasan-umum() = {
+    judul-bagian("Penjelasan Umum")
+    [Simbol yang digunakan dalam publikasi ini:]
+    v(0.5em)
+    grid(columns: (3em, 1fr), row-gutter: 0.6em, ..simbol-baku.map(((s, a)) => ([*#s*], [#a])).flatten())
+    v(1em)
+    [Penjumlahan angka dalam tabel dapat berbeda dengan angka total karena pembulatan.]
+  }
+
+  // Jumlah tabel/gambar/lampiran diketahui dari data, sehingga keputusan
+  // membuat daftar (ambang ≥ 3, §4.2.6) tidak bergantung pada hasil tata letak.
+  let semua-blok = data.bab.map(b => b.blok).flatten()
+  let n-tabel = semua-blok.filter(b => b.tipe == "tabel").len()
+  let n-gambar = semua-blok.filter(b => b.tipe == "gambar").len()
+  let penutup = data.at("penutup", default: (:))
+  if penutup == none { penutup = (:) }
+  let lampiran = penutup.at("lampiran", default: ())
+  let n-lampiran = lampiran.len()
+
+  let komponen(isi, folio-pertama: false) = {
+    pagebreak(to: "odd", weak: true)
+    m-mulai
+    if folio-pertama [#metadata("awal-folio")<awal-folio>]
+    isi
+    m-akhir
+  }
+
+  // ===========================================================================
+  // Susunan buku
+  // ===========================================================================
+
+  // Kover depan dan baliknya (tidak dihitung).
+  kover("depan")
+  pagebreak()
+  m-tanpa-marginal
+  pagebreak()
+
+  // i: judul utama; ii: katalog; iii: tim (nomor tidak dicetak).
+  counter(page).update(1)
+  m-mulai
+  halaman-judul()
+  pagebreak()
+  halaman-katalog()
+  pagebreak()
+  halaman-tim()
+  m-akhir
+
+  // Bagian awal berikutnya, masing-masing mulai halaman ganjil.
+  let pertama = true
+  if data.at("sambutan", default: none) != none {
+    komponen(pengantar(data.sambutan, data.sambutan.at("judul", default: "Kata Sambutan")), folio-pertama: pertama)
+    pertama = false
+  }
+  komponen(pengantar(data.kataPengantar, "Kata Pengantar"), folio-pertama: pertama)
+  if data.at("abstraksi", default: none) != none {
+    komponen({ judul-bagian("Abstraksi"); for p in data.abstraksi { par(teks(p)) } })
+  }
+  komponen({ judul-bagian("Daftar Isi"); outline(title: none, depth: 3, target: heading) })
+  if n-tabel >= 3 {
+    komponen({ judul-bagian("Daftar Tabel"); outline(title: none, target: figure.where(kind: table)) })
+  }
+  if n-gambar >= 3 {
+    komponen({ judul-bagian("Daftar Gambar"); outline(title: none, target: figure.where(kind: image)) })
+  }
+  if n-lampiran >= 3 {
+    komponen({ judul-bagian("Daftar Lampiran"); outline(title: none, target: heading.where(level: 2).and(<lampiran>)) })
+  }
+  if data.at("penjelasanUmum", default: false) { komponen(penjelasan-umum()) }
+
+  // --- Isi: mulai halaman Arab 1 di halaman ganjil ---------------------------
+  pagebreak(to: "odd", weak: true)
+  counter(page).update(1)
+  [#metadata("awal-isi")<awal-isi>]
+
+  for (i, bab) in data.bab.enumerate() {
+    if i > 0 { pagebreak(to: "odd", weak: true) }
+    bab-ctr.step()
+    counter(figure.where(kind: table)).update(0)
+    counter(figure.where(kind: image)).update(0)
+    let judul-bab = heading(level: 1, outlined: true, bookmarked: true, bab.judul)
+    m-mulai
+
+    if bab.at("pembatas", default: none) != none {
+      // Pembatas di halaman ganjil; baliknya genap; teks bab mulai ganjil berikutnya.
+      penuh(image(aset(bab.pembatas), width: W, height: H, fit: "cover"))
+      place(hide(judul-bab))
+      m-tanpa-marginal
+      pagebreak()
+      m-tanpa-marginal
+      for b in bab.at("balikPembatas", default: ()) { blok(b) }
+      pagebreak()
+    } else {
+      place(hide(judul-bab))
+    }
+
+    // Judul bab tampak
+    m-awal-bab
+    block(below: 2.2em, {
+      set par(justify: false)
+      if label-bab {
+        text(font: font-judul, size: ukuran * 1.1, weight: "bold", fill: aksen.lighten(25%))[Bab #fmt-bab(i + 1)]
+        v(0.3em)
+      }
+      text(font: font-judul, size: ukuran * 2.3, weight: "bold", fill: aksen, bab.judul)
+      v(0.5em)
+      line(length: 3cm, stroke: 2pt + aksen)
+    })
+    for b in bab.blok { blok(b) }
+    m-akhir
+  }
+
+  // --- Penutup: daftar pustaka, glosarium, lampiran -------------------------
+  let bagian-penutup(judul, isi) = {
+    pagebreak(to: "odd", weak: true)
+    m-mulai
+    m-awal-bab
+    judul-bagian(judul)
+    isi
+    m-akhir
+  }
+
+  let pustaka = penutup.at("daftarPustaka", default: ())
+  if pustaka.len() > 0 {
+    bagian-penutup("Daftar Pustaka", {
+      set par(hanging-indent: 1.5em, justify: false, spacing: 0.65em)
+      for p in pustaka { par(teks(p)) }
+    })
+  }
+  let glosarium = penutup.at("glosarium", default: ())
+  if glosarium.len() > 0 {
+    bagian-penutup("Glosarium", {
+      for e in glosarium { par[*#e.istilah*: #teks(e.definisi)] }
+    })
+  }
+  if n-lampiran > 0 {
+    bagian-penutup("Lampiran", {
+      for (i, l) in lampiran.enumerate() {
+        if i > 0 { pagebreak(weak: true) }
+        [#heading(level: 2, numbering: none, outlined: true)[Lampiran #(i + 1) #h(0.6em) #l.judul]<lampiran>]
+        for b in l.blok { blok(b, bernomor: false) }
+      }
+    })
+  }
+
+  [#metadata("akhir-isi")<akhir-isi>]
+
+  // Balik kover belakang: satu halaman bila halaman terakhir genap, dua bila ganjil.
+  pagebreak()
+  m-tanpa-marginal
+  pagebreak(to: "even")
+  kover("belakang")
+
+  // Ringkasan tata letak untuk pengujian dan validator (tidak tercetak).
+  context {
+    let hal(lbl) = query(lbl).map(m => m.location().page())
+    [#metadata((
+      totalHalaman: here().page(),
+      judulUtama: hal(<judul-utama>).first(),
+      awalFolio: hal(<awal-folio>).first(),
+      awalIsi: hal(<awal-isi>).first(),
+      akhirIsi: hal(<akhir-isi>).first(),
+      mulai: hal(<mulai>),
+      akhir: hal(<akhir>),
+      awalBab: hal(<awal-bab>),
+      tanpaMarginal: hal(<tanpa-marginal>),
+      judulBagian: query(heading.where(level: 1)).map(h => (judul: h.body.text, hal: h.location().page())),
+      tabel: query(figure.where(kind: table)).map(f => f.location().page()),
+      gambar: query(figure.where(kind: image)).map(f => f.location().page()),
+    ))<ringkasan>]
+  }
+}

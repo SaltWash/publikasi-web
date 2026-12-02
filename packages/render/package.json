@@ -1,0 +1,8 @@
+{
+  "name": "@publikasi-bps/render",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/render.mjs",
+  "dependencies": { "@myriaddreamin/typst-ts-node-compiler": "0.7.0" }
+}
