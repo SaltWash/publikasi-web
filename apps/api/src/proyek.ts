@@ -117,6 +117,7 @@ const Ubahan = z.object({
 
 const IsiBab = z.object({
   judul: z.string().min(1).max(500),
+  anakJudul: z.string().trim().max(300).nullable().optional(),
   pembatas: z.string().nullable().optional(),
   balikPembatas: z.array(Blok).optional(),
   blok: z.array(Blok),
@@ -169,6 +170,13 @@ export function ruteProyek(k: Konteks) {
       // Seri Dalam Angka: tata letak seri (A5, nomor tabel per subbab, tabel berlatar oranye).
       if (badan.seri.startsWith('dalam-angka')) {
         data.gaya = { ...data.gaya, kertas: 'A5', tataLetak: 'dalam-angka', penomoranTabelGambar: 'per-subbab', gayaTabel: 'dalam-angka', ornamen: 'sudut' };
+      }
+      // Statistik Daerah: majalah dua kolom, B5, pembatas otomatis. Statistik/Indikator Kesra: laporan klasik, B5 JIS.
+      if (badan.seri === 'statistik-daerah') data.gaya = { ...data.gaya, kertas: 'B5-ISO', tataLetak: 'majalah', pembatasOtomatis: true, penomoranTabelGambar: undefined, gayaTabel: undefined, fontTeks: 'Calibri Light', fontJudul: 'Calibri' };
+      if (badan.seri === 'statistik-kesra') data.gaya = { ...data.gaya, kertas: 'B5-JIS', tataLetak: 'laporan', nomorBab: 'romawi', penomoranTabelGambar: undefined, gayaTabel: undefined, fontTeks: 'Calibri', fontJudul: 'Calibri' };
+      // Kecamatan Dalam Angka: aksen kuning, running title di footer, gambar bernomor urut sepanjang buku.
+      if (badan.seri === 'dalam-angka-kecamatan') {
+        data.gaya = { ...data.gaya, tataLetak: 'dalam-angka-kecamatan', ornamen: 'polos', fontTeks: 'Segoe UI', fontJudul: 'Segoe UI' };
       }
     } else {
       data = publikasiBaru(badan);

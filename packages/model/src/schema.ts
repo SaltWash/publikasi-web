@@ -46,17 +46,21 @@ export const Gaya = z.object({
   /** §4.3: footer, margin luar, atau header (kurang lazim). */
   posisiFolio: z.enum(['footer', 'margin-luar', 'header']).optional(),
   /** polos: tanpa hiasan; sudut: lengkung di sudut atas luar dan nomor halaman berlatar warna aksen. */
-  ornamen: z.enum(['polos', 'sudut']).optional(),
+  ornamen: z.enum(['polos', 'sudut', 'pita']).optional(),
   /**
    * baku: tata letak umum. dalam-angka: seperti seri Dalam Angka (sans, judul bagian kapital di tengah,
    * running title di header dan folio di footer, satu tabel per halaman, tabel berlatar oranye).
    */
-  tataLetak: z.enum(['baku', 'dalam-angka']).optional(),
+  tataLetak: z.enum(['baku', 'dalam-angka', 'dalam-angka-kecamatan', 'majalah', 'laporan']).optional(),
   /** Bab tanpa desain pembatas unggahan mendapat pembatas otomatis: halaman warna aksen dengan nomor dan judul bab. */
   pembatasOtomatis: z.boolean().optional(),
   nomorBab: z.enum(['arab', 'romawi']).optional(),
   /** per-bab: Tabel 2.3; per-subbab: Tabel 2.1.3 (bab.subbab.urut, seperti Dalam Angka); per-buku: Tabel 7. */
   penomoranTabelGambar: z.enum(['per-bab', 'per-subbab', 'per-buku']).optional(),
+  /** Penomoran gambar bila berbeda dari tabel (mis. Kecamatan Dalam Angka: tabel per subbab, gambar per buku). */
+  penomoranGambar: z.enum(['per-bab', 'per-subbab', 'per-buku']).optional(),
+  /** Tata letak Dalam Angka: running title di header (kabupaten) atau di footer di samping folio (kecamatan). */
+  runningTitle: z.enum(['header', 'footer']).optional(),
   /** monokrom: garis horizontal; warna: kepala berlatar lembut; tegas: kepala berwarna penuh, teks putih, baris berselang. */
   /** dalam-angka: kepala berwarna penuh berteks gelap, baris berselang, baris jumlah berwarna, tanpa garis. */
   gayaTabel: z.enum(['monokrom', 'warna', 'tegas', 'dalam-angka']).optional(),
@@ -224,6 +228,8 @@ export const Bab = z.object({
   /** Id stabil untuk kunci dan penyuntingan per bab. */
   id: z.string().min(1).max(64),
   judul: teksPendek,
+  /** Kalimat sorotan di bawah judul bab (mis. Statistik Daerah: temuan utama bab). */
+  anakJudul: z.string().max(300).optional(),
   /** Gambar pembatas jadi (unggahan), satu halaman penuh. */
   pembatas: jalurAset.optional(),
   balikPembatas: z.array(Blok).max(200).optional(),

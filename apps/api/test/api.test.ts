@@ -417,13 +417,20 @@ describe('seri dan duplikasi', () => {
     assert.equal(r.isi.data.meta.katalog, '1102001.6106071');
     assert.equal(r.isi.data.meta.penerbit.surel, 'bps6106@bps.go.id');
     // Seri Dalam Angka memakai tata letak seri secara otomatis.
-    assert.deepEqual({ ...r.isi.data.gaya }, { ...r.isi.data.gaya, kertas: 'A5', tataLetak: 'dalam-angka', penomoranTabelGambar: 'per-subbab', gayaTabel: 'dalam-angka', ornamen: 'sudut' });
+    assert.deepEqual({ ...r.isi.data.gaya }, { ...r.isi.data.gaya, kertas: 'A5', tataLetak: 'dalam-angka-kecamatan', penomoranTabelGambar: 'per-subbab', gayaTabel: 'dalam-angka', ornamen: 'polos' });
     assert.equal((await penulis.post('/api/proyek', { seri: 'dalam-angka-kecamatan', tahunTerbit: 2026, kodeKecamatan: '61060' })).status, 422);
     assert.equal((await penulis.post('/api/proyek', { seri: 'tidak-ada', tahunTerbit: 2026 })).status, 422);
     const shk = await penulis.post('/api/proyek', { seri: 'harga-konsumen', tahunTerbit: 2025 });
     assert.equal(shk.status, 201);
     assert.equal(shk.isi.data.meta.judulLengkap ?? `${shk.isi.data.meta.judul} ${shk.isi.data.meta.wilayah} ${shk.isi.data.meta.tahunJudul}`, 'Statistik Harga Konsumen Kabupaten Ketapang 2024');
     assert.equal(shk.isi.data.meta.katalog, '7104002.6106');
+    // Statistik Daerah → majalah dua kolom B5; Statistik Kesra → laporan B5 JIS dengan bab romawi.
+    const sd = await penulis.post('/api/proyek', { seri: 'statistik-daerah', tahunTerbit: 2025 });
+    assert.equal(sd.status, 201, JSON.stringify(sd.isi));
+    assert.deepEqual({ ...sd.isi.data.gaya }, { ...sd.isi.data.gaya, kertas: 'B5-ISO', tataLetak: 'majalah', pembatasOtomatis: true });
+    const ks = await penulis.post('/api/proyek', { seri: 'statistik-kesra', tahunTerbit: 2025 });
+    assert.equal(ks.status, 201, JSON.stringify(ks.isi));
+    assert.deepEqual({ ...ks.isi.data.gaya }, { ...ks.isi.data.gaya, kertas: 'B5-JIS', tataLetak: 'laporan', nomorBab: 'romawi' });
     const p = (await penulis.get(`/api/proyek/${r.isi.id}/periksa`)).isi.temuan.map((t: any) => t.kode);
     assert.ok(!p.includes('kode-wilayah-katalog') && !p.includes('kode-unit'), p.join(','));
   });

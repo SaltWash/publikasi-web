@@ -101,6 +101,9 @@ untuk gambar, pembatas bab, dan kover jadi.
   - isi bab langsung mulai setelah pembatas; Penjelasan Teknis dan Ulasan di halaman baru
   - satu tabel per halaman, kepala tabel oranye berteks gelap, baris berselang, baris jumlah oranye, "Bersambung" bila tabel berlanjut
   - daftar isi sampai tingkat bab
+- Tata letak **Kecamatan Dalam Angka** (otomatis untuk seri itu): aksen kuning, halaman judul bertumpuk ("KECAMATAN / nama / Dalam angka / tahun"), Kata Pengantar dengan foto di samping teks, running title di footer, daftar isi sampai subbab, gambar bernomor urut sepanjang buku.
+- Tata letak **majalah dua kolom** (otomatis untuk Statistik Daerah, B5): teks dua kolom, pembatas bab otomatis dengan pita garis miring, kalimat sorotan bab opsional di bawah judul bab, nomor halaman dalam kotak di footer. Tabel lanskap dan pindah halaman disusun di luar kolom.
+- Tata letak **laporan** (otomatis untuk Statistik Kesejahteraan Rakyat, B5 JIS): judul bab "BAB I" di tengah, paragraf berinden baris pertama, tabel berkepala biru dengan baris kelompok berlatar dan teks hampir seukuran isi, daftar isi berawalan "Bab I".
 - Daftar Singkatan sebagai bagian awal (setelah Penjelasan Umum), diisi satu baris per singkatan atau ditempel dari Excel.
 - Tabel tanpa nomor (lampiran, bagian tambahan seperti Statistik Kunci) tetap mencetak judulnya; tabel yang sedikit lebih tinggi dari satu halaman diperkecil agar utuh.
 - Rumus ditulis dengan sintaks sederhana, mis. `AM = JPKK / (Jumlah Penduduk) × 100` (pecahan, pangkat `x^2`, indeks `P_(t-1)`, `sum`, `sqrt(…)`), dengan daftar keterangan simbol. Rumus yang belum benar ditandai saat mengetik dan menjadi temuan wajib; tidak pernah menggagalkan penyusunan PDF.

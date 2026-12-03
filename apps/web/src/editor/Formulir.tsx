@@ -131,10 +131,11 @@ export function FormTampilan() {
     <Bagian judul="Tampilan" keterangan="Pilihan yang dibolehkan pedoman. Margin, penomoran halaman, dan urutan bagian menyesuaikan otomatis. Untuk seri berkala, ukuran dan orientasi dipertahankan minimal 10 tahun.">
       <div className="grid-isian">
         <Pilihan label="Tata letak" nilai={g.tataLetak ?? 'baku'} nonaktif={nonaktif}
-          onUbah={(v) => toko.ubah('gaya', v === 'dalam-angka'
-            ? { ...g, tataLetak: v, penomoranTabelGambar: 'per-subbab', gayaTabel: 'dalam-angka', ornamen: 'sudut' }
-            : { ...g, tataLetak: v })}
-          opsi={[['baku', 'Baku'], ['dalam-angka', 'Seri Dalam Angka']]}
+          onUbah={(v) => toko.ubah('gaya', v === 'baku'
+            ? { ...g, tataLetak: v }
+            : v === 'majalah' || v === 'laporan' ? { ...g, tataLetak: v, penomoranTabelGambar: undefined, gayaTabel: undefined, ornamen: undefined }
+            : { ...g, tataLetak: v, penomoranTabelGambar: 'per-subbab', gayaTabel: 'dalam-angka', ornamen: v === 'dalam-angka' ? 'sudut' : 'polos' })}
+          opsi={[['baku', 'Baku'], ['dalam-angka', 'Seri Dalam Angka (kabupaten)'], ['dalam-angka-kecamatan', 'Seri Dalam Angka (kecamatan)'], ['majalah', 'Majalah dua kolom (Statistik Daerah)'], ['laporan', 'Laporan (Statistik Kesra)']]}
           petunjuk="Seri Dalam Angka: huruf sans, judul bagian kapital di tengah, running title di atas, satu tabel per halaman, tabel berlatar oranye." />
         <Pilihan label="Ukuran kertas" nilai={kertas} nonaktif={nonaktif}
           onUbah={(v) => set('kertas', v === 'kustom' ? { lebarCm: 20, tinggiCm: 20 } : v as 'A4')}
@@ -160,7 +161,7 @@ export function FormTampilan() {
           <small className="bantuan">Judul, nomor halaman, dan nomor tabel/gambar. Pastikan kontras cukup terhadap latar putih.</small>
         </div>
         <Pilihan label="Ornamen halaman" nilai={g.ornamen ?? 'polos'} nonaktif={nonaktif} onUbah={(v) => set('ornamen', v)}
-          opsi={[['polos', 'Polos'], ['sudut', 'Lengkung di sudut atas, nomor halaman berlatar']]} />
+          opsi={[['polos', 'Polos'], ['sudut', 'Lengkung di sudut atas, nomor halaman berlatar'], ['pita', 'Pita bergaris di kaki halaman']]} />
         <Pilihan label="Posisi nomor halaman dan running title" nilai={g.posisiFolio ?? 'footer'} nonaktif={nonaktif} onUbah={(v) => set('posisiFolio', v)}
           opsi={[['footer', 'Footer (bawah)'], ['margin-luar', 'Margin luar (tengah tepi halaman)'], ['header', 'Header (atas, kurang lazim)']]} />
         <Pilihan label="Nomor bab" nilai={g.nomorBab ?? 'arab'} nonaktif={nonaktif} onUbah={(v) => set('nomorBab', v)}

@@ -121,7 +121,7 @@ function ujiInvarian({ data, r, folio, jumlah }) {
     assert.ok(ganjil(h.hal), `bab ${b.judul} mulai di halaman genap`);
     if (b.pembatas || data.gaya?.pembatasOtomatis) {
       assert.ok(r.tanpaMarginal.includes(h.hal) && r.tanpaMarginal.includes(h.hal + 1), `pembatas bab ${b.judul}`);
-      if (data.gaya?.tataLetak === 'dalam-angka') {
+      if (data.gaya?.tataLetak?.startsWith('dalam-angka')) {
         // Dalam Angka: judul bab sudah di pembatas; isi langsung mulai dengan running title.
         assert.ok(!r.awalBab.includes(h.hal + 2), `bab ${b.judul}: tanpa halaman pembuka bab`);
         assert.ok(folio.some((f) => f.hal === h.hal + 2 && f.rt === b.judul), `bab ${b.judul}: isi mulai di ${h.hal + 2} dengan running title`);
@@ -382,6 +382,27 @@ describe('tata letak Dalam Angka', () => {
     // Satu tabel per halaman: tabel bernomor tidak berbagi halaman.
     const hal = h.nomorTabel.map((x) => x.hal);
     assert.equal(new Set(hal).size, hal.length, JSON.stringify(h.nomorTabel));
+  });
+});
+
+describe('preset seri lain', () => {
+  test('Kecamatan Dalam Angka: invarian paginasi, gambar bernomor urut sepanjang buku', () => {
+    const h = render((d) => { d.gaya = { kertas: 'A5', tataLetak: 'dalam-angka-kecamatan' }; return d; });
+    ujiInvarian(h);
+    const nomor = h.nomorTabel.map((x) => x.nomor);
+    assert.ok(nomor.every((n) => /^\d+\.\d+\.\d+$/.test(n)), nomor.join(','));
+  });
+  test('majalah dua kolom (Statistik Daerah): invarian paginasi dengan pembatas otomatis dan kalimat sorotan bab', () => {
+    const h = render((d) => {
+      d.gaya = { kertas: 'B5-ISO', tataLetak: 'majalah', pembatasOtomatis: true };
+      d.bab.forEach((b) => { delete b.pembatas; b.anakJudul = `Sorotan ${b.judul}`; });
+      return d;
+    });
+    ujiInvarian(h);
+  });
+  test('laporan (Statistik Kesra): invarian paginasi, bab romawi', () => {
+    const h = render((d) => { d.gaya = { kertas: 'B5-JIS', tataLetak: 'laporan', nomorBab: 'romawi' }; return d; });
+    ujiInvarian(h);
   });
 });
 

@@ -68,6 +68,8 @@ export function EditorBab({ babId }: { babId: string }) {
 
       <Isian label="Judul bab" nilai={bab.judul} nonaktif={!bisaSunting} wajib onUbah={(v) => ubah({ judul: v })}
         petunjuk="Juga dipakai sebagai running title di halaman ganjil." />
+      <Isian label="Kalimat sorotan bab (opsional)" nilai={bab.anakJudul ?? ''} nonaktif={!bisaSunting} onUbah={(v) => ubah({ anakJudul: v || undefined })}
+        petunjuk="Temuan utama bab, dicetak tebal di bawah judul (mis. Statistik Daerah)." />
 
       <div className="pembatas-bab">
         <div>
