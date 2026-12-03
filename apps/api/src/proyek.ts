@@ -110,6 +110,7 @@ const Ubahan = z.object({
   kataPengantar: Pengantar.optional(),
   abstraksi: z.array(Teks).nullable().optional(),
   penjelasanUmum: z.boolean().optional(),
+  singkatan: z.array(z.object({ singkatan: z.string().trim().min(1).max(300), kepanjangan: z.string().trim().min(1).max(300) })).nullable().optional(),
   bagianTambahan: z.array(BagianTambahan).nullable().optional(),
   penutup: Penutup.nullable().optional(),
 }).strict();
@@ -165,6 +166,10 @@ export function ruteProyek(k: Konteks) {
         judul: m.judul, wilayah: m.wilayah, tahunJudul: m.tahunJudul, tahunTerbit: badan.tahunTerbit,
         penerbit: k.kantor.penerbit.nama, penerbitLengkap: k.kantor.penerbit, meta: m,
       });
+      // Seri Dalam Angka: tata letak seri (A5, nomor tabel per subbab, tabel berlatar oranye).
+      if (badan.seri.startsWith('dalam-angka')) {
+        data.gaya = { ...data.gaya, kertas: 'A5', tataLetak: 'dalam-angka', penomoranTabelGambar: 'per-subbab', gayaTabel: 'dalam-angka', ornamen: 'sudut' };
+      }
     } else {
       data = publikasiBaru(badan);
     }

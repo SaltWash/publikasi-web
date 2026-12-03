@@ -1,6 +1,7 @@
 // Perender publikasi: memetakan berkas proyek (data.json + aset/) ke /proyek/
 // di workspace template, lalu mengompilasi dengan Typst ke PDF.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeCompiler } from '@myriaddreamin/typst-ts-node-compiler';
@@ -23,6 +24,9 @@ const FONT_SISTEM = [
   '/usr/share/fonts/truetype/msttcorefonts',
   // Liberation Sans Narrow (paket fonts-liberation) untuk tabel padat; opsional.
   '/usr/share/fonts/truetype/liberation',
+  // Font yang dipasang pengguna/admin server (mis. Myriad Pro untuk tata letak Dalam Angka); tidak dibawa repo.
+  path.join(os.homedir(), '.local/share/fonts'),
+  '/usr/local/share/fonts',
   ...(process.env.FONT_PATHS ? process.env.FONT_PATHS.split(path.delimiter) : []),
 ].filter((p) => fs.existsSync(p));
 

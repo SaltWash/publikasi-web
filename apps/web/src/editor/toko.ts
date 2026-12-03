@@ -11,8 +11,8 @@ import { useSyncExternalStore } from 'react';
 import type { Bab, Publikasi } from '@publikasi-bps/model';
 import { api, GalatApi, type Peran } from '../api.ts';
 
-export type Bagian = 'meta' | 'gaya' | 'tim' | 'kataPengantar' | 'sambutan' | 'abstraksi' | 'penjelasanUmum' | 'bagianTambahan' | 'penutup' | 'kover' | 'logoBps';
-export const SEMUA_BAGIAN: Bagian[] = ['meta', 'gaya', 'tim', 'kataPengantar', 'sambutan', 'abstraksi', 'penjelasanUmum', 'bagianTambahan', 'penutup', 'kover', 'logoBps'];
+export type Bagian = 'meta' | 'gaya' | 'tim' | 'kataPengantar' | 'sambutan' | 'abstraksi' | 'penjelasanUmum' | 'singkatan' | 'bagianTambahan' | 'penutup' | 'kover' | 'logoBps';
+export const SEMUA_BAGIAN: Bagian[] = ['meta', 'gaya', 'tim', 'kataPengantar', 'sambutan', 'abstraksi', 'penjelasanUmum', 'singkatan', 'bagianTambahan', 'penutup', 'kover', 'logoBps'];
 
 export interface InfoKunci { babId: string; penggunaId: string; nama: string; sampai: string }
 

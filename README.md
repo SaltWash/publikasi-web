@@ -95,6 +95,14 @@ untuk gambar, pembatas bab, dan kover jadi.
 - Kata pengantar dan sambutan dapat memuat foto penanda tangan (3 × 4 cm) dan pindaian tanda tangan. Unggah tanda tangan hanya dengan izin pejabat yang bersangkutan.
 - Judul tanpa nomor (mis. Penjelasan Teknis dan Ulasan di awal bab Dalam Angka) tidak menggeser nomor subbab dan tabel.
 - Subjudul yang langsung diikuti tabel lanskap ikut ke halaman lanskap agar tidak tertinggal sendirian.
+- Tata letak **Seri Dalam Angka** (otomatis untuk seri Dalam Angka, atau dipilih di Tampilan):
+  - huruf sans, judul bagian kapital di tengah, running title di header dan nomor halaman berlatar di footer
+  - halaman judul berjudul besar kapital (Myriad Pro Bold Condensed bila terpasang di server), halaman katalog sebaris, tim penyusun rata tengah
+  - isi bab langsung mulai setelah pembatas; Penjelasan Teknis dan Ulasan di halaman baru
+  - satu tabel per halaman, kepala tabel oranye berteks gelap, baris berselang, baris jumlah oranye, "Bersambung" bila tabel berlanjut
+  - daftar isi sampai tingkat bab
+- Daftar Singkatan sebagai bagian awal (setelah Penjelasan Umum), diisi satu baris per singkatan atau ditempel dari Excel.
+- Tabel tanpa nomor (lampiran, bagian tambahan seperti Statistik Kunci) tetap mencetak judulnya; tabel yang sedikit lebih tinggi dari satu halaman diperkecil agar utuh.
 - Ornamen halaman (opsional): lengkung konsentris berwarna aksen di sudut atas luar dan nomor halaman berlatar, hanya pada halaman bernomor.
 - Gambar: catatan dan sumber ditaruh sebelum judul (judul di bawah).
 - Grafik dari data (batang, batang horizontal, batang bertumpuk, garis, opsional garis acuan) digambar sebagai vektor dengan font dan format angka publikasi. Seri dibedakan dengan warna sekaligus gaya garis dan penanda agar tetap terbaca dalam cetak hitam putih.

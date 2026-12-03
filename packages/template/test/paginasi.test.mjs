@@ -120,7 +120,13 @@ function ujiInvarian({ data, r, folio, jumlah }) {
     assert.ok(ganjil(h.hal), `bab ${b.judul} mulai di halaman genap`);
     if (b.pembatas) {
       assert.ok(r.tanpaMarginal.includes(h.hal) && r.tanpaMarginal.includes(h.hal + 1), `pembatas bab ${b.judul}`);
-      assert.ok(r.awalBab.includes(h.hal + 2), `teks bab ${b.judul} harus mulai setelah balik pembatas`);
+      if (data.gaya?.tataLetak === 'dalam-angka') {
+        // Dalam Angka: judul bab sudah di pembatas; isi langsung mulai dengan running title.
+        assert.ok(!r.awalBab.includes(h.hal + 2), `bab ${b.judul}: tanpa halaman pembuka bab`);
+        assert.ok(folio.some((f) => f.hal === h.hal + 2 && f.rt === b.judul), `bab ${b.judul}: isi mulai di ${h.hal + 2} dengan running title`);
+      } else {
+        assert.ok(r.awalBab.includes(h.hal + 2), `teks bab ${b.judul} harus mulai setelah balik pembatas`);
+      }
     } else {
       assert.ok(r.awalBab.includes(h.hal), `teks bab ${b.judul} tanpa pembatas`);
     }
@@ -354,6 +360,27 @@ describe('uji dari Kabupaten Ketapang Dalam Angka', () => {
     const h = render((d) => { d.gaya.kertas = 'A5'; d.bab[1].blok.push(t); return d; });
     ujiInvarian(h);
     assert.deepEqual(h.tabelKolom.filter((x) => x.judul === t.judul), []);
+  });
+});
+
+describe('tata letak Dalam Angka', () => {
+  test('preset: invarian paginasi, singkatan, tabel tanpa nomor berjudul, satu tabel per halaman', () => {
+    const h = render((d) => {
+      d.gaya = { kertas: 'A5', tataLetak: 'dalam-angka' };
+      d.singkatan = [{ singkatan: 'BPS', kepanjangan: 'Badan Pusat Statistik' }, { singkatan: 'TPT', kepanjangan: 'Tingkat Pengangguran Terbuka' }];
+      d.bagianTambahan = [{ id: 's', judul: 'Statistik Kunci', posisi: 'sebelum-bab', blok: [{ tipe: 'tabel', judul: 'Statistik Kunci, 2023–2025', judulStub: 'Rincian',
+        kepala: [[{ teks: '2024' }, { teks: '2025' }]], baris: [{ stub: 'Penduduk (ribu jiwa)', nilai: [120.5, 122.1] }], desimal: [1, 1], sumber: 'BPS' }] }];
+      d.bab[0].blok.unshift({ tipe: 'subjudul', tingkat: 1, teks: 'Ulasan', bernomor: false }, { tipe: 'paragraf', teks: 'Ulasan singkat.' });
+      return d;
+    });
+    ujiInvarian(h);
+    const judul = h.r.judulBagian.map((x) => x.judul);
+    assert.ok(judul.indexOf('Penjelasan Umum') < judul.indexOf('Daftar Singkatan'));
+    // Penomoran per subbab otomatis dari preset.
+    assert.deepEqual(h.nomorTabel.map((x) => x.nomor), ['1.2.1', '1.2.2', '2.1.1', '3.1.1', '3.2.1']);
+    // Satu tabel per halaman: tabel bernomor tidak berbagi halaman.
+    const hal = h.nomorTabel.map((x) => x.hal);
+    assert.equal(new Set(hal).size, hal.length, JSON.stringify(h.nomorTabel));
   });
 });
 

@@ -182,18 +182,24 @@ test('isi balik pembatas dapat disunting dan tersimpan', async () => {
 
 test('judul tanpa nomor (mis. Ulasan) disimpan sebagai subjudul bernomor: false', async () => {
   await admin.goto(`/#/proyek/${proyekId}/bab/${babId}`);
+  // Muat ulang penuh: tunggu sampai tenang (Vite dapat memuat ulang modul pada muatan pertama).
+  await admin.waitForLoadState('networkidle');
   const wadah = admin.locator('.teks-kaya').filter({ hasText: 'Bab ini menjelaskan latar belakang' });
   const narasi = wadah.getByRole('textbox', { name: 'Narasi' });
   await expect(narasi).toHaveAttribute('contenteditable', 'true');
-  await narasi.click();
-  await admin.keyboard.press('Control+Home');
+  // Baris baru di akhir narasi, jadikan judul tanpa nomor.
+  await narasi.focus();
+  await expect(narasi).toBeFocused();
+  await admin.keyboard.press('Control+End');
   await admin.keyboard.press('Enter');
-  await admin.keyboard.press('ArrowUp');
   await wadah.getByRole('button', { name: /Judul tanpa nomor/ }).click();
   await admin.keyboard.type('Ulasan');
+  await expect(wadah.locator('h5')).toHaveText('Ulasan');
+  // Simpan otomatis berjeda: tunggu sampai data server memuat judulnya.
+  await expect.poll(async () => (await dataProyek(admin)).bab.find((b: any) => b.id === babId).blok
+    .find((b: any) => b.tipe === 'subjudul' && b.teks === 'Ulasan'), { timeout: 10_000 })
+    .toEqual({ tipe: 'subjudul', tingkat: 1, teks: 'Ulasan', bernomor: false });
   await tersimpan(admin);
-  const bab = (await dataProyek(admin)).bab.find((b: any) => b.id === babId);
-  expect(bab.blok[0]).toEqual({ tipe: 'subjudul', tingkat: 1, teks: 'Ulasan', bernomor: false });
 });
 
 test('kover: unduh panduan kover; barcode menunggu ISSN/ISBN', async () => {
@@ -236,6 +242,18 @@ test('kata pengantar: tanda tangan pindaian diunggah ke slotnya', async () => {
   await expect(dialog).toBeHidden();
   await tersimpan(admin);
   expect((await dataProyek(admin)).kataPengantar.tandaTangan).toMatch(/^aset\/[0-9a-f-]+\.svg$/);
+});
+
+test('daftar singkatan: tempel dua kolom, tersimpan saat kolom ditinggalkan', async () => {
+  const kolom = admin.getByLabel('Daftar singkatan');
+  await kolom.fill('BPS: Badan Pusat Statistik\nTPT\tTingkat Pengangguran Terbuka\ntanpa pemisah');
+  await expect(admin.getByText(/1 baris tanpa titik dua/)).toBeVisible();
+  await kolom.blur();
+  await tersimpan(admin);
+  expect((await dataProyek(admin)).singkatan).toEqual([
+    { singkatan: 'BPS', kepanjangan: 'Badan Pusat Statistik' },
+    { singkatan: 'TPT', kepanjangan: 'Tingkat Pengangguran Terbuka' },
+  ]);
 });
 
 test('admin membuat akun penulis dan menambahkannya sebagai anggota', async () => {

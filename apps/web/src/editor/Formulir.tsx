@@ -1,4 +1,5 @@
 // Formulir bagian non-bab: informasi publikasi, tampilan, tim, pengantar, penutup.
+import { useState } from 'react';
 import { galatIsbn, galatIssn, idBaru, type BagianTambahan, type Gaya, type Metadata, type Pengantar, type PeranTim, type Penutup } from '@publikasi-bps/model';
 import { boleh } from '../api.ts';
 import { Bagian, Centang, Isian, Kosong, Pilihan } from '../komponen.tsx';
@@ -129,6 +130,12 @@ export function FormTampilan() {
   return (
     <Bagian judul="Tampilan" keterangan="Pilihan yang dibolehkan pedoman. Margin, penomoran halaman, dan urutan bagian menyesuaikan otomatis. Untuk seri berkala, ukuran dan orientasi dipertahankan minimal 10 tahun.">
       <div className="grid-isian">
+        <Pilihan label="Tata letak" nilai={g.tataLetak ?? 'baku'} nonaktif={nonaktif}
+          onUbah={(v) => toko.ubah('gaya', v === 'dalam-angka'
+            ? { ...g, tataLetak: v, penomoranTabelGambar: 'per-subbab', gayaTabel: 'dalam-angka', ornamen: 'sudut' }
+            : { ...g, tataLetak: v })}
+          opsi={[['baku', 'Baku'], ['dalam-angka', 'Seri Dalam Angka']]}
+          petunjuk="Seri Dalam Angka: huruf sans, judul bagian kapital di tengah, running title di atas, satu tabel per halaman, tabel berlatar oranye." />
         <Pilihan label="Ukuran kertas" nilai={kertas} nonaktif={nonaktif}
           onUbah={(v) => set('kertas', v === 'kustom' ? { lebarCm: 20, tinggiCm: 20 } : v as 'A4')}
           opsi={[['A4', 'A4 (21 × 29,7 cm)'], ['A5', 'A5 (14,8 × 21 cm)'], ['B5-JIS', 'B5 JIS (18,2 × 25,7 cm)'], ['B5-ISO', 'B5 ISO (17,6 × 25 cm)'], ['kustom', 'Kustom']]} />
@@ -141,7 +148,7 @@ export function FormTampilan() {
         <Pilihan label="Orientasi" nilai={g.orientasi ?? 'potret'} nonaktif={nonaktif} onUbah={(v) => set('orientasi', v)}
           opsi={[['potret', 'Potret (teks dominan)'], ['lanskap', 'Lanskap (tabel lebar, peta)']]}
           petunjuk="Tabel lebar di buku potret cukup ditandai halaman lanskap pada tabelnya." />
-        <Pilihan label="Font teks" nilai={g.fontTeks ?? 'Noto Serif'} nonaktif={nonaktif} onUbah={(v) => set('fontTeks', v)} opsi={FONT} />
+        <Pilihan label="Font teks" nilai={g.fontTeks ?? (g.tataLetak === 'dalam-angka' ? 'Noto Sans' : 'Noto Serif')} nonaktif={nonaktif} onUbah={(v) => set('fontTeks', v)} opsi={FONT} />
         <Pilihan label="Font judul" nilai={g.fontJudul ?? 'Noto Sans'} nonaktif={nonaktif} onUbah={(v) => set('fontJudul', v)} opsi={FONT} />
         <Pilihan label="Ukuran teks" nilai={String(g.ukuranTeksPt ?? '')} nonaktif={nonaktif}
           onUbah={(v) => set('ukuranTeksPt', v ? Number(v) : undefined)}
@@ -149,7 +156,7 @@ export function FormTampilan() {
           petunjuk="Pedoman: 8–11 pt untuk pembaca dewasa." />
         <div className="isian">
           <label htmlFor="warna-aksen">Warna aksen</label>
-          <input id="warna-aksen" type="color" value={g.warnaAksen ?? '#1f5fa8'} disabled={nonaktif} onChange={(e) => set('warnaAksen', e.target.value)} />
+          <input id="warna-aksen" type="color" value={g.warnaAksen ?? (g.tataLetak === 'dalam-angka' ? '#f79139' : '#1f5fa8')} disabled={nonaktif} onChange={(e) => set('warnaAksen', e.target.value)} />
           <small className="bantuan">Judul, nomor halaman, dan nomor tabel/gambar. Pastikan kontras cukup terhadap latar putih.</small>
         </div>
         <Pilihan label="Ornamen halaman" nilai={g.ornamen ?? 'polos'} nonaktif={nonaktif} onUbah={(v) => set('ornamen', v)}
@@ -161,7 +168,7 @@ export function FormTampilan() {
         <Pilihan label="Penomoran tabel dan gambar" nilai={g.penomoranTabelGambar ?? 'per-bab'} nonaktif={nonaktif} onUbah={(v) => set('penomoranTabelGambar', v)}
           opsi={[['per-bab', 'Per bab (Tabel 2.3)'], ['per-subbab', 'Per subbab (Tabel 2.1.3, gaya Dalam Angka)'], ['per-buku', 'Urut sepanjang buku (Tabel 7)']]} />
         <Pilihan label="Gaya tabel" nilai={g.gayaTabel ?? 'monokrom'} nonaktif={nonaktif} onUbah={(v) => set('gayaTabel', v)}
-          opsi={[['monokrom', 'Monokrom bergaris horizontal'], ['warna', 'Bidang warna pada kepala'], ['tegas', 'Tegas: kepala berwarna penuh, baris berselang']]} />
+          opsi={[['monokrom', 'Monokrom bergaris horizontal'], ['warna', 'Bidang warna pada kepala'], ['tegas', 'Tegas: kepala berwarna penuh, baris berselang'], ['dalam-angka', 'Dalam Angka: kepala dan baris berwarna, tanpa garis']]} />
       </div>
       <Centang label='Tampilkan label "Bab N" di atas judul bab' nilai={g.labelBab ?? true} nonaktif={nonaktif} onUbah={(v) => set('labelBab', v)} />
     </Bagian>
@@ -267,6 +274,7 @@ export function FormPengantar() {
         )}
         <Centang label="Penjelasan umum (legenda simbol baku)" nilai={!!k.data.penjelasanUmum} nonaktif={nonaktif}
           petunjuk="memuat arti simbol ..., –, ~0, NA, e, r, *, **, ***" onUbah={(v) => toko.ubah('penjelasanUmum', v)} />
+        <SuntingSingkatan key={gen('singkatan')} nonaktif={nonaktif} />
       </Bagian>
     </>
   );
@@ -383,5 +391,33 @@ export function FormBagianTambahan() {
         </div>
       )}
     </Bagian>
+  );
+}
+
+/** Daftar singkatan: satu baris per entri, "SINGKATAN: kepanjangan" (titik dua atau tab, mis. tempelan dari Excel). Disimpan saat kolom ditinggalkan. */
+function SuntingSingkatan({ nonaktif }: { nonaktif: boolean }) {
+  const { toko, k } = useEditor();
+  const awal = (k.data.singkatan ?? []).map((x) => `${x.singkatan}: ${x.kepanjangan}`).join('\n');
+  const [teks, setTeks] = useState(awal);
+  const baris = teks.split('\n').map((l) => l.trim()).filter(Boolean);
+  const tanpaPemisah = baris.filter((l) => !/[:\t]/.test(l));
+  const simpan = () => {
+    const isi = baris.filter((l) => /[:\t]/.test(l)).map((l) => {
+      const i = l.search(/[:\t]/);
+      return { singkatan: l.slice(0, i).trim(), kepanjangan: l.slice(i + 1).trim() };
+    }).filter((x) => x.singkatan && x.kepanjangan);
+    toko.ubah('singkatan', isi.length ? isi : undefined);
+  };
+  return (
+    <div className="isian">
+      <label htmlFor="isian-singkatan">Daftar singkatan</label>
+      <textarea id="isian-singkatan" rows={6} value={teks} disabled={nonaktif} placeholder={'BPS: Badan Pusat Statistik\nDPRD: Dewan Perwakilan Rakyat Daerah'}
+        aria-describedby="bantuan-singkatan" onChange={(e) => setTeks(e.target.value)} onBlur={simpan} />
+      <small id="bantuan-singkatan" className="bantuan">
+        Satu baris per singkatan: <code>SINGKATAN: kepanjangan</code> (atau tempel dua kolom dari Excel). Kosongkan bila tidak dipakai. Tercetak setelah Penjelasan Umum.
+        {baris.length > 0 && ` ${baris.length - tanpaPemisah.length} entri.`}
+      </small>
+      {tanpaPemisah.length > 0 && <small className="pesan-galat" role="status">{tanpaPemisah.length} baris tanpa titik dua atau tab tidak disimpan: "{tanpaPemisah[0]}"</small>}
+    </div>
   );
 }

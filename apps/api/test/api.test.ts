@@ -416,6 +416,8 @@ describe('seri dan duplikasi', () => {
     assert.equal(r.isi.data.meta.judulLengkap, 'Kecamatan Delta Pawan Dalam Angka 2026');
     assert.equal(r.isi.data.meta.katalog, '1102001.6106071');
     assert.equal(r.isi.data.meta.penerbit.surel, 'bps6106@bps.go.id');
+    // Seri Dalam Angka memakai tata letak seri secara otomatis.
+    assert.deepEqual({ ...r.isi.data.gaya }, { ...r.isi.data.gaya, kertas: 'A5', tataLetak: 'dalam-angka', penomoranTabelGambar: 'per-subbab', gayaTabel: 'dalam-angka', ornamen: 'sudut' });
     assert.equal((await penulis.post('/api/proyek', { seri: 'dalam-angka-kecamatan', tahunTerbit: 2026, kodeKecamatan: '61060' })).status, 422);
     assert.equal((await penulis.post('/api/proyek', { seri: 'tidak-ada', tahunTerbit: 2026 })).status, 422);
     const p = (await penulis.get(`/api/proyek/${r.isi.id}/periksa`)).isi.temuan.map((t: any) => t.kode);

@@ -47,11 +47,17 @@ export const Gaya = z.object({
   posisiFolio: z.enum(['footer', 'margin-luar', 'header']).optional(),
   /** polos: tanpa hiasan; sudut: lengkung di sudut atas luar dan nomor halaman berlatar warna aksen. */
   ornamen: z.enum(['polos', 'sudut']).optional(),
+  /**
+   * baku: tata letak umum. dalam-angka: seperti seri Dalam Angka (sans, judul bagian kapital di tengah,
+   * running title di header dan folio di footer, satu tabel per halaman, tabel berlatar oranye).
+   */
+  tataLetak: z.enum(['baku', 'dalam-angka']).optional(),
   nomorBab: z.enum(['arab', 'romawi']).optional(),
   /** per-bab: Tabel 2.3; per-subbab: Tabel 2.1.3 (bab.subbab.urut, seperti Dalam Angka); per-buku: Tabel 7. */
   penomoranTabelGambar: z.enum(['per-bab', 'per-subbab', 'per-buku']).optional(),
   /** monokrom: garis horizontal; warna: kepala berlatar lembut; tegas: kepala berwarna penuh, teks putih, baris berselang. */
-  gayaTabel: z.enum(['monokrom', 'warna', 'tegas']).optional(),
+  /** dalam-angka: kepala berwarna penuh berteks gelap, baris berselang, baris jumlah berwarna, tanpa garis. */
+  gayaTabel: z.enum(['monokrom', 'warna', 'tegas', 'dalam-angka']).optional(),
   labelBab: z.boolean().optional(),
 });
 
@@ -253,6 +259,8 @@ export const Publikasi = z.object({
   abstraksi: z.array(Teks).max(100).optional(),
   /** Tampilkan Penjelasan Umum berisi legenda simbol baku §4.4.2. */
   penjelasanUmum: z.boolean().optional(),
+  /** Daftar Singkatan (bagian awal, setelah Penjelasan Umum). */
+  singkatan: z.array(z.object({ singkatan: teksPendek, kepanjangan: teksPendek })).max(1000).optional(),
   bagianTambahan: z.array(BagianTambahan).max(20).optional(),
   bab: z.array(Bab).max(100),
   penutup: Penutup.optional(),

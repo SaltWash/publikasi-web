@@ -105,20 +105,27 @@
   let tinggi-teks = H - M.top - M.bottom
 
   // --- Tipografi -----------------------------------------------------------
-  let font-teks = g.at("fontTeks", default: "Noto Serif")
+  // Preset "dalam-angka": tata letak seri Dalam Angka (sans, judul bagian kapital di tengah,
+  // running title di header, tabel berlatar oranye, satu tabel per halaman). Opsi gaya lain tetap bisa menimpa.
+  let da = g.at("tataLetak", default: "baku") == "dalam-angka"
+  let font-teks = g.at("fontTeks", default: if da { "Noto Sans" } else { "Noto Serif" })
   let font-judul = g.at("fontJudul", default: "Noto Sans")
   // Tabel padat (teks diperkecil): Liberation Sans lebar 82% (memakai Liberation Sans Narrow bila
   // terpasang di server; bila tidak, Liberation Sans biasa yang dibawa template).
   let font-padat = ("Liberation Sans", font-judul)
   let ukuran = g.at("ukuranTeksPt", default: if W < 16cm { 9.5 } else { 10.5 }) * 1pt
-  let aksen = if g.at("warnaAksen", default: none) != none { rgb(g.warnaAksen) } else { rgb("#1f5fa8") }
-  let gaya-tabel = g.at("gayaTabel", default: "monokrom")
-  let mode-nomor = g.at("penomoranTabelGambar", default: "per-bab")
+  let aksen = if g.at("warnaAksen", default: none) != none { rgb(g.warnaAksen) } else if da { rgb("#f79139") } else { rgb("#1f5fa8") }
+  // Warna judul: aksen (baku) atau hitam (Dalam Angka; oranye hanya untuk hiasan dan tabel).
+  let warna-judul = if da { rgb("#231f20") } else { aksen }
+  let gaya-tabel = g.at("gayaTabel", default: if da { "dalam-angka" } else { "monokrom" })
+  let mode-nomor = g.at("penomoranTabelGambar", default: if da { "per-subbab" } else { "per-bab" })
+  // Judul halaman judul: sans tebal sempit (Myriad Pro Bold Condensed bila terpasang).
+  let font-judul-besar = ("Myriad Pro", "Liberation Sans", font-judul)
   let fmt-bab = n => if g.at("nomorBab", default: "arab") == "romawi" { numbering("I", n) } else { str(n) }
   let label-bab = g.at("labelBab", default: true)
   let posisi-folio = g.at("posisiFolio", default: "footer")
   // Ornamen halaman: "polos" (bawaan) atau "sudut" (lengkung di sudut atas luar dan folio berlatar).
-  let ornamen = g.at("ornamen", default: "polos")
+  let ornamen = g.at("ornamen", default: if da { "sudut" } else { "polos" })
 
   let judul-buku = judul-lengkap(meta)
   let edisi = teks-edisi(meta)
@@ -161,7 +168,9 @@
     }
   }
 
-  let marginal() = context {
+  // bagian: "semua" (folio dan running title bersama), "rt" (hanya running title, di header),
+  // atau "folio" (hanya folio, di footer). Dalam Angka memakai rt di header dan folio di footer.
+  let marginal(bagian: "semua") = context {
     let p = here().page()
     if not bermarginal(p) { return }
 
@@ -183,7 +192,13 @@
       box(fill: aksen, radius: 0.9em, inset: (x: 0.8em, y: 0.35em), text(weight: "bold", fill: white, folio))
     } else { text(weight: "bold", fill: aksen, folio) }
     let r = if rt != none { text(fill: luma(35%), rt) }
-    let isi = if posisi-folio == "margin-luar" {
+    let isi = if bagian == "rt" {
+      if rt != none {
+        align(if ganjil { right } else { left }, text(fill: aksen, size: ukuran * 0.78, tracking: 0.03em, upper(rt)))
+      }
+    } else if bagian == "folio" {
+      align(if ganjil { right } else { left }, f)
+    } else if posisi-folio == "margin-luar" {
       // Di margin luar, tengah tinggi halaman: running title tegak (dibaca dari bawah) di atas folio.
       let lebar-margin = M.outside
       place(if ganjil { right } else { left } + horizon, dx: if ganjil { -lebar-margin / 2 + 0.6em } else { lebar-margin / 2 - 0.6em },
@@ -197,7 +212,9 @@
     } else {
       align(left, { f; if rt != none { h(0.8em); text(fill: luma(70%))[|]; h(0.8em) }; r })
     }
-    [#metadata((hal: p, folio: folio, rt: if rt == none { none } else if type(rt) == str { rt } else { rt.text }))<folio-tercetak>]
+    if bagian != "rt" {
+      [#metadata((hal: p, folio: folio, rt: if rt == none { none } else if type(rt) == str { rt } else { rt.text }))<folio-tercetak>]
+    }
     isi
   }
 
@@ -216,10 +233,10 @@
     margin: (inside: M.inside, outside: M.outside, top: M.top, bottom: M.bottom),
     binding: left,
     background: ornamen-sudut(),
-    header: if posisi-folio == "header" { marginal() },
-    footer: if posisi-folio == "footer" { marginal() },
+    header: if da { marginal(bagian: "rt") } else if posisi-folio == "header" { marginal() },
+    footer: if da { marginal(bagian: "folio") } else if posisi-folio == "footer" { marginal() },
     foreground: {
-      if posisi-folio == "margin-luar" { marginal() }
+      if posisi-folio == "margin-luar" and not da { marginal() }
       if draf {
       place(center + horizon, rotate(-45deg, text(font: font-judul, size: W / 4.5, weight: "bold",
         fill: rgb(200, 30, 30, 45))[DRAF]))
@@ -238,10 +255,16 @@
     let b = bab-ctr.get().first()
     if v.len() == 1 { fmt-bab(b) } else { (str(b), ..v.slice(1).map(str)).join(".") }
   })
-  show heading: set text(font: font-judul, fill: aksen)
+  show heading: set text(font: font-judul, fill: warna-judul)
   show heading.where(level: 1): it => {
-    set text(size: ukuran * 2, weight: "bold")
-    block(below: 1.6em, it.body)
+    if da {
+      // Judul bagian Dalam Angka: kapital, tebal, di tengah.
+      set text(size: ukuran * 1.15, weight: "bold")
+      block(width: 100%, below: 2em, align(center, upper(it.body)))
+    } else {
+      set text(size: ukuran * 2, weight: "bold")
+      block(below: 1.6em, it.body)
+    }
   }
   show heading.where(level: 2): it => {
     // Penomoran per subbab: nomor urut tabel/gambar mulai lagi di tiap subbab.
@@ -249,11 +272,17 @@
       counter(figure.where(kind: table)).update(0)
       counter(figure.where(kind: image)).update(0)
     }
-    set text(size: ukuran * 1.3, weight: "bold")
-    block(above: 1.8em, below: 1em, sticky: true, {
-      if it.numbering != none { counter(heading).display(it.numbering); h(0.8em) }
-      it.body
-    })
+    if da and it.numbering == none {
+      // Judul tanpa nomor (Penjelasan Teknis, Ulasan): kapital di tengah.
+      set text(size: ukuran * 1.05, weight: "bold")
+      block(width: 100%, above: 1.4em, below: 1.4em, sticky: true, align(center, upper(it.body)))
+    } else {
+      set text(size: if da { ukuran * 1.1 } else { ukuran * 1.3 }, weight: "bold")
+      block(above: 1.8em, below: 1em, sticky: true, {
+        if it.numbering != none { counter(heading).display(it.numbering); h(if da { 1.6em } else { 0.8em }) }
+        if da { upper(it.body) } else { it.body }
+      })
+    }
   }
   show heading.where(level: 3): it => {
     set text(size: ukuran * 1.12, weight: "bold")
@@ -283,10 +312,10 @@
   show figure.where(kind: table): set figure.caption(position: top)
   show figure.where(kind: table): set block(breakable: true)
   show figure.caption: it => context {
-    set text(font: font-judul, size: ukuran * 0.92)
+    set text(font: font-judul, size: if da { ukuran } else { ukuran * 0.92 })
     set par(justify: false)
-    align(left, grid(columns: (auto, 1fr), column-gutter: 0.8em,
-      text(weight: "bold", fill: aksen)[#it.supplement #it.counter.display(it.numbering)],
+    align(left, grid(columns: (auto, 1fr), column-gutter: if da { 1.2em } else { 0.8em },
+      text(weight: "bold", fill: warna-judul)[#it.supplement #it.counter.display(it.numbering)],
       text(weight: "bold", it.body)))
   }
 
@@ -295,7 +324,11 @@
     let loc = it.element.location()
     let isi = it.indented(it.prefix(), [#it.body() #box(width: 1fr, it.fill) #h(0.3em) #nomor-hal(loc)])
     if it.level == 1 and it.element.func() == heading {
-      block(above: 1.1em, text(weight: "bold", link(loc, isi)))
+      if da {
+        // Dalam Angka: entri biasa (tidak tebal), nomor bab bertitik.
+        let isi-da = it.indented(if it.prefix() != none [#it.prefix().], [#it.body() #box(width: 1fr, it.fill) #h(0.3em) #nomor-hal(loc)])
+        block(above: 0.7em, link(loc, isi-da))
+      } else { block(above: 1.1em, text(weight: "bold", link(loc, isi))) }
     } else { link(loc, isi) }
   }
   set outline(indent: auto)
@@ -385,10 +418,12 @@
     let kolom = if lebar != none { lebar.map(x => x * 1fr) } else { bobot-kolom(b).map(x => x * 1fr) }
     let kol-teks = kolom-teks(b)
     let tegas = gaya-tabel == "tegas"
-    let isi-kepala = if gaya-tabel == "warna" { aksen.lighten(85%) } else if tegas { aksen } else { none }
-    let teks-kepala(x) = if tegas { text(fill: white, weight: "bold", x) } else { x }
-    let garis-tebal = 0.8pt + black
-    let garis-tipis = 0.5pt + black
+    // Gaya Dalam Angka: kepala oranye penuh berteks gelap, baris berselang oranye muda, baris jumlah oranye, tanpa garis.
+    let blok-warna = gaya-tabel == "dalam-angka"
+    let isi-kepala = if gaya-tabel == "warna" { aksen.lighten(85%) } else if tegas or blok-warna { aksen } else { none }
+    let teks-kepala(x) = if tegas { text(fill: white, weight: "bold", x) } else if blok-warna { text(weight: "bold", x) } else { x }
+    let garis-tebal = if blok-warna { none } else { 0.8pt + black }
+    let garis-tipis = if blok-warna { none } else { 0.5pt + black }
 
     // Garis bawah sebagian untuk kepala kelompok (baris kepala pertama).
     let garis-kelompok = ()
@@ -417,7 +452,8 @@
     for (j, r) in (if baris == auto { b.baris } else { baris }).enumerate() {
       let tb = r.at("tebal", default: false)
       // Gaya tegas: baris berselang dan baris jumlah (tebal) berlatar.
-      let latar = if not tegas { none } else if tb { aksen.lighten(72%) } else if calc.odd(j) { aksen.lighten(92%) } else { none }
+      let latar = if blok-warna { if tb { aksen } else if calc.odd(j) { aksen.lighten(88%) } else { aksen.lighten(78%) } }
+        else if not tegas { none } else if tb { aksen.lighten(72%) } else if calc.odd(j) { aksen.lighten(92%) } else { none }
       let st = pad(left: r.at("tingkat", default: 0) * 1em, teks(r.stub))
       sel-isi.push(table.cell(align: left, fill: latar, if tb { strong(st) } else { st }))
       for (i, v) in r.nilai.enumerate() {
@@ -452,7 +488,7 @@
       table(
         columns: kolom,
         stroke: none,
-        inset: (x: 0.42em, y: 0.36em),
+        inset: (x: 0.42em, y: if blok-warna { 0.42em } else { 0.36em }),
         table.header(
           repeat: true,
           ..lanjutan,
@@ -460,13 +496,23 @@
           ..sel-kepala,
           ..garis-kelompok,
           table.hline(stroke: garis-tipis),
-          ..(1, ..(if nomor-kolom == auto { range(2, n-kol + 1) } else { nomor-kolom })).map(i => table.cell(align: center, fill: if tegas { aksen.lighten(25%) } else { isi-kepala },
+          ..(1, ..(if nomor-kolom == auto { range(2, n-kol + 1) } else { nomor-kolom })).map(i => table.cell(align: center, fill: if tegas { aksen.lighten(25%) } else if blok-warna { aksen.lighten(45%) } else { isi-kepala },
             text(size: ukuran * skala * 0.86, style: "italic", fill: if tegas { white } else { black })[(#i)])),
           table.hline(stroke: garis-tipis),
         ),
         ..sel-isi,
         table.hline(stroke: garis-tebal),
+        // Dalam Angka: "Bersambung" di kaki halaman bila tabel berlanjut ke halaman berikutnya.
+        ..if da and not ukur {
+          (table.footer(repeat: true, table.cell(colspan: n-kol, stroke: none, inset: (top: 0.3em, rest: 0pt), align: right, context {
+            let akhir = query(selector(<akhir-tabel>).after(here()))
+            if akhir.len() > 0 and akhir.first().location().page() != here().page() {
+              text(size: ukuran * 0.8, style: "italic")[Bersambung]
+            }
+          })),)
+        } else { () },
       )
+      if da and not ukur [#metadata("akhir-tabel")<akhir-tabel>]
     }
 
     let berjudul = bernomor and bagian != "lanjut"
@@ -480,6 +526,12 @@
     }
     let hasil = if berjudul {
       figure(kind: table, supplement: [Tabel], caption: [#b.judul], badan)
+    } else if not bernomor and bagian != "lanjut" and b.at("judul", default: "") != "" {
+      // Tabel tanpa nomor (lampiran, bagian tambahan): judul tetap dicetak, tanpa "Tabel n".
+      block(width: 100%, {
+        block(below: 0.7em, sticky: true, text(font: font-judul, weight: "bold", size: if da { ukuran } else { ukuran * 0.92 }, b.judul))
+        badan
+      })
     } else {
       block(width: 100%, badan)
     }
@@ -875,7 +927,7 @@
     if t == "paragraf" { par(teks(b.teks)) }
     else if t == "subjudul" {
       if bernomor and b.at("bernomor", default: true) == false {
-        heading(level: 2, numbering: none, outlined: false, b.teks)
+        heading(level: b.tingkat + 1, numbering: none, outlined: false, b.teks)
       } else if bernomor { heading(level: b.tingkat + 1, b.teks) }
       else { heading(level: b.tingkat + 1, numbering: none, outlined: false, b.teks) }
     }
@@ -903,6 +955,15 @@
           if kel-padat.len() < kel.len() {
             skala = 0.74
             kel = kel-padat
+          }
+        }
+        // Tabel sedikit lebih tinggi dari satu halaman: perkecil agar tetap utuh di satu halaman.
+        if kel.len() == 1 and not lanskap and skala > 0.8 {
+          let tinggi(sk) = measure(block(width: lebar-teks, tabel(b, bernomor: bernomor, skala: sk, ukur: true))).height
+          // Cadangan ±5 baris untuk judul bagian/subbab di atas tabel dan judul tabel.
+          let muat = tinggi-teks - ukuran * 7
+          if tinggi(skala) > muat and tinggi(0.74) <= muat and kelompok-kolom(b, lebar, skala: 0.74).len() == 1 {
+            skala = 0.74
           }
         }
         if kel.len() == 1 {
@@ -935,6 +996,8 @@
                 [#metadata("awal-potongan")<awal-potongan>]
               }
               let isi = { label; tabel(bk, bernomor: bernomor, bagian: "lanjut", dengan-catatan: akhir, nomor-kolom: nomor, jaga-utuh: false, skala: skala) }
+              // Dalam Angka: setiap potongan kolom di halaman sendiri.
+              if da { pagebreak(weak: true) }
               context {
                 let h = measure(block(width: lebar-teks, isi)).height
                 if h <= tinggi-teks - ukuran { block(breakable: false, isi) } else { isi }
@@ -956,6 +1019,14 @@
     let tunda = none
     for (i, b) in bs.enumerate() {
       let berikut = bs.at(i + 1, default: none)
+      // Dalam Angka: subbab bernomor, tabel, dan gambar mulai di halaman baru (judul subbab tetap bersama tabel pertamanya).
+      if da and bernomor {
+        let sebelum = bs.at(i - 1, default: none)
+        // Subbab bernomor dan judul tanpa nomor tingkat 1 (Penjelasan Teknis, Ulasan) mulai di halaman baru.
+        let subbab = b.tipe == "subjudul" and b.tingkat == 1
+        let sajian = b.tipe in ("tabel", "gambar", "grafik")
+        if i > 0 and (subbab or (sajian and not (sebelum != none and sebelum.tipe == "subjudul"))) { pagebreak(weak: true) }
+      }
       if b.tipe == "subjudul" and berikut != none and berikut.tipe == "tabel" and berikut.at("lanskap", default: false) {
         tunda = blok(b, bernomor: bernomor)
         continue
@@ -1102,20 +1173,45 @@
 
   let halaman-judul() = {
     [#metadata("judul-utama")<judul-utama>]
+    if da {
+      // Dalam Angka: judul besar kapital hitam (sans tebal sempit), edisi di bawahnya, identitas BPS di kiri bawah.
+      block(width: 100%, height: 100%, {
+        place(top + right, blok-katalog-kanan(ukuran * 0.85))
+        place(top + left, dy: 1.2cm, block(width: 100%, {
+          set par(justify: false, leading: 0.2em)
+          // Tahun judul di baris sendiri, rata kanan dan lebih besar (seperti kover seri).
+          let tahun = meta.tahunJudul
+          let inti = if judul-buku.ends-with(" " + tahun) { judul-buku.slice(0, judul-buku.len() - tahun.len() - 1) } else { none }
+          set text(font: font-judul-besar, weight: "bold", stretch: 75%, fill: warna-judul)
+          if inti != none {
+            text(size: ukuran * 3.95, upper(inti))
+            h(1fr)
+            text(size: ukuran * 5.2, tahun)
+          } else { text(size: ukuran * 3.95, upper(judul-buku)) }
+          if meta.at("anakJudul", default: none) != none { v(0.5em); text(font: font-judul, size: ukuran * 1.2, weight: "bold", style: "italic", fill: aksen, meta.anakJudul) }
+          if edisi != none { v(0.5em); text(font: font-judul, weight: "bold", size: ukuran * 1.1, edisi) }
+        }))
+        place(bottom + left, identitas-bps(ukuran * 0.95))
+      })
+    } else {
     block(width: 100%, height: 100%, {
       place(top + right, blok-katalog-kanan(ukuran * 0.95))
       place(left + horizon, dy: -1.5cm, block(width: 100%, blok-judul(1)))
       place(bottom + left, identitas-bps(ukuran * 1.05))
     })
+    }
   }
 
   let halaman-katalog() = {
     set par(justify: false)
+    // Dalam Angka: label dan nilai sebaris, blok mulai sepertiga tinggi halaman.
     let baris(label, nilai) = if nilai != none and nilai != "" {
-      block(below: 0.85em, { text(weight: "bold", label); linebreak(); nilai })
+      if da { block(below: 0.55em, { label; h(0.4em); nilai }) }
+      else { block(below: 0.85em, { text(weight: "bold", label); linebreak(); nilai }) }
     }
     block(width: 100%, height: 100%, {
-      text(font: font-judul, weight: "bold", size: ukuran * 1.35, fill: aksen, judul-buku)
+      if da { v(tinggi-teks * 0.22) }
+      text(font: font-judul, weight: "bold", size: if da { ukuran * 1.05 } else { ukuran * 1.35 }, fill: warna-judul, if da { upper(judul-buku) } else { judul-buku })
       if meta.at("anakJudul", default: none) != none { linebreak(); text(font: font-judul, meta.anakJudul) }
       if edisi != none { linebreak(); text(font: font-judul, edisi) }
       v(1.4em)
@@ -1146,6 +1242,23 @@
 
   let halaman-tim() = {
     set par(justify: false)
+    if da {
+      // Dalam Angka: rata tengah; nama dipisah tanda bulat.
+      align(center, {
+        v(1.4cm)
+        text(font: font-judul, weight: "bold", size: ukuran * 1.1)[TIM PENYUSUN]
+        v(0.6em)
+        text(font: font-judul, weight: "bold", judul-buku)
+        if edisi != none { linebreak(); text(font: font-judul, size: ukuran * 0.95, edisi) }
+        v(2.2em)
+        for r in data.tim {
+          block(below: 1.5em, breakable: false, {
+            text(weight: "bold", r.peran); linebreak()
+            r.nama.filter(n => n.trim() != "").join(" • ")
+          })
+        }
+      })
+    } else {
     text(font: font-judul, weight: "bold", size: ukuran * 1.6, fill: aksen)[Tim Penyusun]
     v(0.3em)
     text(font: font-judul, judul-buku)
@@ -1158,6 +1271,7 @@
         r.nama.filter(n => n.trim() != "").join("\n")
       })
     }
+    }
   }
 
   let pengantar(d, judul) = {
@@ -1168,7 +1282,7 @@
     let ttd = d.at("tandaTangan", default: none)
     let blok-ttd = block(width: 100%, breakable: false, {
       set par(justify: false)
-      align(left, {
+      align(if da { center } else { left }, {
         [#d.at("tempat", default: meta.penerbit.kota), #d.bulanTahun]; linebreak()
         [#d.jabatan]
         // Tanda tangan pindaian (bila ada); bila tidak, ruang kosong untuk tanda tangan.
@@ -1178,11 +1292,13 @@
         strong(d.nama)
       })
     })
-    block(breakable: false, grid(columns: (1fr, 60%), column-gutter: 1em, align: (left + bottom, left + bottom),
+    block(breakable: false, grid(columns: (1fr, if da { 50% } else { 60% }), column-gutter: 1em, align: (left + bottom, if da { center + bottom } else { left + bottom }),
       if foto != none {
-        box(width: 3cm, height: 4cm, clip: true, image(aset(foto), width: 3cm, height: 4cm, fit: "cover", alt: "Foto " + d.nama))
+        // Dalam Angka: foto lebih besar, utuh (cocok untuk foto berlatar transparan).
+        if da { image(aset(foto), height: 6cm, fit: "contain", alt: "Foto " + d.nama) }
+        else { box(width: 3cm, height: 4cm, clip: true, image(aset(foto), width: 3cm, height: 4cm, fit: "cover", alt: "Foto " + d.nama)) }
       },
-      blok-ttd))
+      if da { align(center, blok-ttd) } else { blok-ttd }))
   }
 
   let penjelasan-umum() = {
@@ -1304,7 +1420,8 @@
   if data.at("abstraksi", default: none) != none {
     komponen({ judul-bagian("Abstraksi"); for p in data.abstraksi { par(teks(p)) } })
   }
-  komponen({ judul-bagian("Daftar Isi"); outline(title: none, depth: 3, target: heading) })
+  // Dalam Angka: daftar isi hanya sampai bab (tingkat 1).
+  komponen({ judul-bagian("Daftar Isi"); outline(title: none, depth: if da { 1 } else { 3 }, target: heading) })
   if n-tabel >= 3 {
     komponen({ judul-bagian("Daftar Tabel"); outline(title: none, target: figure.where(kind: table)) })
   }
@@ -1315,6 +1432,15 @@
     komponen({ judul-bagian("Daftar Lampiran"); outline(title: none, target: heading.where(level: 2).and(<lampiran>)) })
   }
   if data.at("penjelasanUmum", default: false) { komponen(penjelasan-umum()) }
+  let singkatan = data.at("singkatan", default: none)
+  if singkatan != none and singkatan.len() > 0 {
+    komponen({
+      judul-bagian("Daftar Singkatan")
+      set par(justify: false)
+      grid(columns: (auto, auto, 1fr), column-gutter: 0.6em, row-gutter: 0.6em,
+        ..singkatan.map(x => (x.singkatan, [:], x.kepanjangan)).flatten())
+    })
+  }
   for t in tambahan-di("setelah-penjelasan-umum") { komponen(isi-tambahan(t)) }
 
   // --- Isi: mulai halaman Arab 1 di halaman ganjil ---------------------------
@@ -1368,18 +1494,21 @@
       place(hide(judul-bab))
     }
 
-    // Judul bab tampak
-    m-awal-bab
-    block(below: 2.2em, {
-      set par(justify: false)
-      if label-bab {
-        text(font: font-judul, size: ukuran * 1.1, weight: "bold", fill: aksen.lighten(25%))[Bab #fmt-bab(i + 1)]
-        v(0.3em)
-      }
-      text(font: font-judul, size: ukuran * 2.3, weight: "bold", fill: aksen, bab.judul)
-      v(0.5em)
-      line(length: 3cm, stroke: 2pt + aksen)
-    })
+    // Judul bab tampak. Dalam Angka: bila ada pembatas, judul bab sudah tampil di pembatas
+    // sehingga isi bab langsung dimulai (running title tetap tercetak).
+    if not (da and bab.at("pembatas", default: none) != none) {
+      m-awal-bab
+      block(below: 2.2em, {
+        set par(justify: false)
+        if label-bab {
+          text(font: font-judul, size: ukuran * 1.1, weight: "bold", fill: if da { aksen } else { aksen.lighten(25%) })[Bab #fmt-bab(i + 1)]
+          v(0.3em)
+        }
+        text(font: font-judul, size: ukuran * 2.3, weight: "bold", fill: warna-judul, if da { upper(bab.judul) } else { bab.judul })
+        v(0.5em)
+        line(length: 3cm, stroke: 2pt + aksen)
+      })
+    }
     tandai-indeks(daftar-blok(bab.blok))
     m-akhir
   }
