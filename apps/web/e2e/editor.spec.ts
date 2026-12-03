@@ -169,6 +169,20 @@ test('grafik dari data: tempel dari Excel, pilih jenis, tersimpan', async () => 
   });
 });
 
+test('rumus: galat tampil saat mengetik, rumus sah tersimpan', async () => {
+  await admin.getByRole('button', { name: 'Sisipkan blok di sini' }).last().click();
+  await admin.getByRole('menuitem', { name: 'Rumus' }).click();
+  const kartu = admin.locator('.kartu-blok').filter({ has: admin.locator('.editor-rumus') }).last();
+  const kolom = kartu.getByLabel('Rumus', { exact: true });
+  await kolom.fill('AM = JPKK / (Jumlah Penduduk');
+  await expect(kartu.getByRole('status')).toContainText('belum ditutup');
+  await kolom.fill('AM = JPKK / (Jumlah Penduduk) × 100');
+  await expect(kartu.getByRole('status')).toContainText('dapat dibaca');
+  await tersimpan(admin);
+  await expect.poll(async () => (await dataProyek(admin)).bab.find((b: any) => b.id === babId).blok.find((b: any) => b.tipe === 'rumus')?.rumus)
+    .toBe('AM = JPKK / (Jumlah Penduduk) × 100');
+});
+
 test('isi balik pembatas dapat disunting dan tersimpan', async () => {
   const bagian = admin.locator('details.balik-pembatas');
   await bagian.locator('summary').click();

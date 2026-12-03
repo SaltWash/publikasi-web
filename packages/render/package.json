@@ -9,6 +9,7 @@
     "./barcode": "./src/barcode.mjs"
   },
   "dependencies": {
-    "@myriaddreamin/typst-ts-node-compiler": "0.7.0"
+    "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
+    "@publikasi-bps/model": "^0.1.0"
   }
 }

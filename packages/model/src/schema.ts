@@ -52,6 +52,8 @@ export const Gaya = z.object({
    * running title di header dan folio di footer, satu tabel per halaman, tabel berlatar oranye).
    */
   tataLetak: z.enum(['baku', 'dalam-angka']).optional(),
+  /** Bab tanpa desain pembatas unggahan mendapat pembatas otomatis: halaman warna aksen dengan nomor dan judul bab. */
+  pembatasOtomatis: z.boolean().optional(),
   nomorBab: z.enum(['arab', 'romawi']).optional(),
   /** per-bab: Tabel 2.3; per-subbab: Tabel 2.1.3 (bab.subbab.urut, seperti Dalam Angka); per-buku: Tabel 7. */
   penomoranTabelGambar: z.enum(['per-bab', 'per-subbab', 'per-buku']).optional(),
@@ -186,7 +188,8 @@ export const BlokGambar = z.object({
  */
 export const BlokGrafik = z.object({
   tipe: z.literal('grafik'),
-  jenis: z.enum(['batang', 'batang-horizontal', 'batang-bertumpuk', 'garis']),
+  /** lingkaran/donat: komposisi satu seri (seri pertama) menurut kategori. */
+  jenis: z.enum(['batang', 'batang-horizontal', 'batang-bertumpuk', 'garis', 'lingkaran', 'donat']),
   judul: teksPendek,
   /** Label sumbu kategori, mis. tahun atau nama kecamatan. */
   kategori: z.array(teksPendek).min(1).max(60),
@@ -203,8 +206,18 @@ export const BlokGrafik = z.object({
   sumber: teksPendek.optional(),
 });
 
+/**
+ * Rumus dalam sintaks sederhana (lihat rumus.ts), mis. "AM = JPKK / (Jumlah Penduduk) × 100",
+ * beserta keterangan simbolnya.
+ */
+export const BlokRumus = z.object({
+  tipe: z.literal('rumus'),
+  rumus: z.string().max(300),
+  keterangan: z.array(z.object({ simbol: teksPendek, arti: z.string().max(500) })).max(40).optional(),
+});
+
 export const Blok = z.discriminatedUnion('tipe', [
-  BlokParagraf, BlokSubjudul, BlokDaftar, BlokSorotan, BlokTabel, BlokGambar, BlokGrafik, BlokPindahHalaman,
+  BlokParagraf, BlokSubjudul, BlokDaftar, BlokSorotan, BlokTabel, BlokGambar, BlokGrafik, BlokPindahHalaman, BlokRumus,
 ]);
 
 export const Bab = z.object({
@@ -279,6 +292,7 @@ export type Blok = z.infer<typeof Blok>;
 export type BlokTabel = z.infer<typeof BlokTabel>;
 export type BlokGambar = z.infer<typeof BlokGambar>;
 export type BlokGrafik = z.infer<typeof BlokGrafik>;
+export type BlokRumus = z.infer<typeof BlokRumus>;
 export type Bab = z.infer<typeof Bab>;
 export type BagianTambahan = z.infer<typeof BagianTambahan>;
 export type Penutup = z.infer<typeof Penutup>;

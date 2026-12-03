@@ -1,7 +1,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  galatIsbn, galatIssn, istilahAsingTegak, KANTOR_KETAPANG, metadataSeri, kalimat, kalimatPanjang, periksa, periksaTataLetak, polaGaya, publikasiBaru, rentangTahunSalah, salahKapital,
+  galatIsbn, galatIssn, istilahAsingTegak, KANTOR_KETAPANG, metadataSeri, kalimat, kalimatPanjang, periksa, periksaTataLetak, polaGaya, rumusKeTypst, publikasiBaru, rentangTahunSalah, salahKapital,
   type Publikasi,
 } from '../src/index.ts';
 
@@ -113,7 +113,8 @@ describe('seri publikasi dan profil kantor', () => {
     assert.equal(ms({ seri: 'statistik-daerah', tahunTerbit: 2025 }, K).katalog, '1101002.6106');
     assert.equal(judulDari(ms({ seri: 'pdrb-lapangan-usaha', tahunTerbit: 2026 }, K)),
       'Produk Domestik Regional Bruto Kabupaten Ketapang Menurut Lapangan Usaha 2021–2025');
-    assert.equal(ms({ seri: 'indikator-kesra', tahunTerbit: 2025 }, K).katalog, '[Katalog]');
+    assert.equal(ms({ seri: 'indikator-kesra', tahunTerbit: 2025 }, K).katalog, '4102004.6106');
+    assert.equal(ms({ seri: 'lainnya', tahunTerbit: 2025, judul: 'Kajian Khusus' }, K).katalog, '[Katalog]');
   });
   test('validator: singkatan wilayah, kode unit, dan akhiran katalog', () => {
     const p = publikasiBaru({ judul: 'Statistik Daerah', wilayah: 'Kab. Ketapang', tahunJudul: '2025', tahunTerbit: 2025, penerbit: K.penerbit.nama });
@@ -164,5 +165,46 @@ describe('tata letak', () => {
     assert.equal(t[0]!.kode, 'tabel-kolom-berlanjut');
     assert.equal(t[0]!.tingkat, 'saran');
     assert.match(t[0]!.pesan, /3 bagian kolom \(6 \+ 6 \+ 3/);
+  });
+});
+
+describe('seri 2025-2026 BPS Kabupaten Ketapang', () => {
+  test('tahun judul = tahun data untuk seri yang terbit setahun kemudian', () => {
+    const K = KANTOR_KETAPANG;
+    const shk = metadataSeri({ seri: 'harga-konsumen', tahunTerbit: 2025 }, K);
+    assert.equal(shk.tahunJudul, '2024');
+    assert.equal(shk.katalog, '7104002.6106');
+    assert.equal(metadataSeri({ seri: 'hortikultura', tahunTerbit: 2025 }, K).katalog, '5204003.6106');
+    assert.equal(metadataSeri({ seri: 'pelabuhan-laut', tahunTerbit: 2025 }, K).katalog, '8304001.6106');
+    assert.equal(metadataSeri({ seri: 'transportasi-udara', tahunTerbit: 2025 }, K).katalog, '8303003.6106');
+    assert.equal(metadataSeri({ seri: 'survei-kebutuhan-data', tahunTerbit: 2026 }, K).tahunJudul, '2025');
+    assert.equal(metadataSeri({ seri: 'statistik-kesra', tahunTerbit: 2025 }, K).tahunJudul, '2025');
+    assert.equal(metadataSeri({ seri: 'pdrb-lapangan-usaha', tahunTerbit: 2026 }, K).katalog, '9302021.6106');
+  });
+});
+
+describe('rumus', () => {
+  test('sintaks sederhana → matematika Typst; nama panjang dikutip, huruf tunggal miring', () => {
+    assert.deepEqual(rumusKeTypst('AM = JPKK / (Jumlah Penduduk) × 100'), { typst: '"AM" = "JPKK" / ("Jumlah Penduduk") times 100' });
+    assert.deepEqual(rumusKeTypst('P_(t-1)'), { typst: 'P_(t - 1)' });
+    assert.deepEqual(rumusKeTypst('r = sqrt(x^2 + y^2)'), { typst: 'r = sqrt(x^2 + y^2)' });
+    assert.deepEqual(rumusKeTypst('IKD = Σ w_i'), { typst: '"IKD" = sum w_i' });
+    assert.deepEqual(rumusKeTypst('nilai = 1,5 × 2'), { typst: '"nilai" = "1,5" times 2' });
+  });
+  test('masukan tidak sah ditolak dengan pesan, tidak pernah menghasilkan Typst rusak', () => {
+    for (const s of ['', 'a /', 'x^', '(a + b', 'a ) b', 'sqrt x', 'harga @ 5', '()', '#read("x")', 'a"b']) {
+      assert.ok('galat' in rumusKeTypst(s), s);
+    }
+  });
+  test('validator: rumus tidak sah = wajib; grafik lingkaran: nilai negatif wajib, banyak irisan saran', () => {
+    const p = publikasiBaru({ judul: 'Uji', tahunJudul: '2025', tahunTerbit: 2025, penerbit: 'Badan Pusat Statistik' });
+    p.bab = [{ id: 'b1', judul: 'Uji', blok: [
+      { tipe: 'rumus', rumus: 'a / ' },
+      { tipe: 'grafik', jenis: 'lingkaran', judul: 'Komposisi', kategori: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], seri: [{ nama: 'n', nilai: [1, 2, 3, 4, 5, 6, -1] }] },
+    ] }];
+    const kode = periksa(p).map((t) => `${t.tingkat}:${t.kode}`);
+    assert.ok(kode.includes('wajib:rumus'), kode.join());
+    assert.ok(kode.includes('wajib:grafik-lingkaran-negatif'));
+    assert.ok(kode.includes('saran:grafik-lingkaran-kategori'));
   });
 });

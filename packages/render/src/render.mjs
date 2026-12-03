@@ -6,6 +6,21 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeCompiler } from '@myriaddreamin/typst-ts-node-compiler';
 import { barcodePublikasi } from './barcode.mjs';
+import { rumusKeTypst } from '@publikasi-bps/model/rumus';
+
+/** Rumus diubah ke matematika Typst di sini (bukan di template) agar hanya keluaran yang sah yang dievaluasi. */
+function siapkanRumus(data) {
+  const daftar = [
+    ...(data.bab ?? []).flatMap((b) => [...(b.blok ?? []), ...(b.balikPembatas ?? [])]),
+    ...(data.penutup?.lampiran ?? []).flatMap((l) => l.blok ?? []),
+    ...(data.bagianTambahan ?? []).flatMap((t) => t.blok ?? []),
+  ];
+  for (const b of daftar) {
+    if (b?.tipe !== 'rumus') continue;
+    const h = rumusKeTypst(b.rumus);
+    if ('typst' in h) b._typst = h.typst; else b._galat = h.galat;
+  }
+}
 
 export const TEMPLATE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../template');
 
@@ -54,6 +69,7 @@ export function kompilasiBerkas(berkas, opsi = {}, compiler = buatKompilator()) 
     if (rel === 'data.json') {
       const data = JSON.parse(konten.toString('utf8'));
       data._barcode = barcodePublikasi(data.meta);
+      siapkanRumus(data);
       konten = Buffer.from(JSON.stringify(data));
     }
     compiler.mapShadow(path.join(TEMPLATE, 'proyek', rel), konten);

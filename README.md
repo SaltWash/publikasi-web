@@ -103,9 +103,11 @@ untuk gambar, pembatas bab, dan kover jadi.
   - daftar isi sampai tingkat bab
 - Daftar Singkatan sebagai bagian awal (setelah Penjelasan Umum), diisi satu baris per singkatan atau ditempel dari Excel.
 - Tabel tanpa nomor (lampiran, bagian tambahan seperti Statistik Kunci) tetap mencetak judulnya; tabel yang sedikit lebih tinggi dari satu halaman diperkecil agar utuh.
+- Rumus ditulis dengan sintaks sederhana, mis. `AM = JPKK / (Jumlah Penduduk) × 100` (pecahan, pangkat `x^2`, indeks `P_(t-1)`, `sum`, `sqrt(…)`), dengan daftar keterangan simbol. Rumus yang belum benar ditandai saat mengetik dan menjadi temuan wajib; tidak pernah menggagalkan penyusunan PDF.
+- Pembatas bab otomatis (opsional): bab tanpa desain pembatas mendapat halaman warna aksen berisi nomor dan judul bab.
 - Ornamen halaman (opsional): lengkung konsentris berwarna aksen di sudut atas luar dan nomor halaman berlatar, hanya pada halaman bernomor.
 - Gambar: catatan dan sumber ditaruh sebelum judul (judul di bawah).
-- Grafik dari data (batang, batang horizontal, batang bertumpuk, garis, opsional garis acuan) digambar sebagai vektor dengan font dan format angka publikasi. Seri dibedakan dengan warna sekaligus gaya garis dan penanda agar tetap terbaca dalam cetak hitam putih.
+- Grafik dari data (batang, batang horizontal, batang bertumpuk, garis, lingkaran, donat; opsional garis acuan) digambar sebagai vektor dengan font dan format angka publikasi. Seri dibedakan dengan warna sekaligus gaya garis dan penanda agar tetap terbaca dalam cetak hitam putih.
 - Indeks subjek: penulis cukup mendaftar istilah. Halaman kemunculan diisi otomatis, diurutkan menurut abjad, dan ditempatkan setelah daftar pustaka.
 - Barcode EAN-13 dari ISSN (awalan 977) atau ISBN, setelah digit pemeriksanya divalidasi. Barcode tampil di kover belakang placeholder dan tersedia sebagai SVG untuk desainer.
 - Panduan desain kover (PDF) berisi spesifikasi ukuran dan bleed, judul yang harus persis, posisi katalog/ISSN, aturan Garuda, nama BPS, perkiraan tebal punggung, serta kover berzona dengan data publikasi.
@@ -130,9 +132,15 @@ mengikuti publikasi BPS Kabupaten Ketapang di situs resmi:
 - Statistik Kesejahteraan Rakyat (4101002)
 - Indeks Pembangunan Manusia (4102002)
 - Statistik Ketenagakerjaan (2301004)
-- PDRB menurut lapangan usaha/pengeluaran (rentang lima tahun)
-- Indikator Kesejahteraan Rakyat
-- Statistik Potensi Desa
+- PDRB menurut lapangan usaha (9302021) dan pengeluaran (9302023), rentang lima tahun
+- Indikator Kesejahteraan Rakyat (4102004)
+- Statistik Potensi Desa (1105014)
+- Statistik Harga Konsumen (7104002) dan Statistik Harga Konsumen Perdesaan (7104004)
+- Statistik Pertanian Tanaman Hortikultura (5204003)
+- Statistik Pelabuhan Laut (8304001) dan Statistik Transportasi Udara (8303003)
+- Analisis Hasil Survei Kebutuhan Data (1399013)
+
+Seri yang terbit setahun setelah tahun datanya (harga konsumen, hortikultura, transportasi, SKD) otomatis memakai tahun data sebagai tahun judul.
 
 Penerbit, alamat, kode wilayah (6106), dan awalan nomor publikasi (61060.YY) diambil dari
 profil kantor. Untuk kantor lain, isi variabel lingkungan `PROFIL_KANTOR` dengan JSON profil.

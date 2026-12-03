@@ -126,6 +126,8 @@
   let posisi-folio = g.at("posisiFolio", default: "footer")
   // Ornamen halaman: "polos" (bawaan) atau "sudut" (lengkung di sudut atas luar dan folio berlatar).
   let ornamen = g.at("ornamen", default: if da { "sudut" } else { "polos" })
+  // Pembatas bab otomatis untuk bab tanpa desain pembatas unggahan.
+  let pembatas-otomatis = g.at("pembatasOtomatis", default: false)
 
   let judul-buku = judul-lengkap(meta)
   let edisi = teks-edisi(meta)
@@ -913,12 +915,70 @@
     }
   })
 
+  // Grafik lingkaran/donat: komposisi satu seri (seri pertama) menurut kategori. Irisan dimulai
+  // dari arah jam 12 searah jarum jam; persentase dicetak di irisan ≥ 5 persen; legenda memuat nilai.
+  let gambar-lingkaran(b) = layout(ukuran-wadah => {
+    let fs = ukuran * 0.74
+    set text(font: font-judul, size: fs)
+    let des = b.at("desimal", default: none)
+    let data = b.kategori.enumerate().map(((i, k)) => (k, b.seri.first().nilai.at(i, default: none)))
+      .filter(x => x.at(1) != none and x.at(1) > 0)
+    let total = data.map(x => x.at(1)).sum(default: 0)
+    let W = ukuran-wadah.width
+    let d = calc.min(W * 0.46, 6.5cm)
+    let r = d / 2
+    let donat = b.jenis == "donat"
+    let warna(i) = {
+      let w = warna-seri.at(calc.rem(i, warna-seri.len()))
+      if i >= warna-seri.len() { w.lighten(45%) } else { w }
+    }
+    let persen(v) = v / total * 100
+    let lingkar = block(width: d, height: d, {
+      if total > 0 {
+        let a0 = -90deg
+        for (i, (k, v)) in data.enumerate() {
+          let sudut = v / total * 360deg
+          let n = calc.max(2, int(calc.ceil(sudut / 3deg)))
+          let titik = ((r, r),) + range(n + 1).map(j => {
+            let a = a0 + sudut * j / n
+            (r + r * calc.cos(a), r + r * calc.sin(a))
+          })
+          place(top + left, polygon(fill: warna(i), stroke: 0.6pt + white, ..titik))
+          if persen(v) >= 5 {
+            let am = a0 + sudut / 2
+            let rr = if donat { r * 0.77 } else { r * 0.62 }
+            place(top + left, dx: r + rr * calc.cos(am) - 14pt, dy: r + rr * calc.sin(am) - fs * 0.62,
+              box(width: 28pt, align(center, text(fill: white, weight: "bold", format-angka(persen(v), desimal: 1)))))
+          }
+          a0 += sudut
+        }
+        if donat {
+          place(top + left, dx: r * 0.45, dy: r * 0.45, circle(radius: r * 0.55, fill: white, stroke: none))
+          if b.at("satuan", default: none) != none {
+            place(top + left, dx: r * 0.45, dy: r - fs * 1.2, box(width: r * 1.1, align(center, {
+              text(weight: "bold", size: fs * 1.2, format-angka(total, desimal: des)); linebreak(); b.satuan
+            })))
+          }
+        }
+      }
+    })
+    let legenda = {
+      set par(justify: false, leading: 0.35em)
+      // Bila nilainya sudah persen (satuan persen atau berjumlah ±100), persentase tidak diulang.
+      let sudah-persen = lower(b.at("satuan", default: "")).contains("persen") or calc.abs(total - 100) < 0.6
+      grid(columns: (auto, 1fr, auto), column-gutter: 0.5em, row-gutter: 0.55em, align: (left + horizon, left + horizon, right + horizon),
+        ..data.enumerate().map(((i, (k, v))) => (box(width: 8pt, height: 8pt, fill: warna(i)), k,
+          if sudah-persen { format-angka(v, desimal: des) } else [#format-angka(v, desimal: des) (#format-angka(persen(v), desimal: 1))])).flatten())
+    }
+    grid(columns: (d, 1fr), column-gutter: 1.2em, align: horizon, lingkar, legenda)
+  })
+
   let grafik(b) = {
     let w = (penuh: 100%, "tiga-perempat": 75%, setengah: 50%).at(b.at("lebar", default: "penuh"))
     align(center, block(width: w, figure(
       kind: image, supplement: [Gambar],
       caption: figure.caption(position: bottom, [#b.judul]),
-      { gambar-grafik(b); catatan-sumber(b) },
+      { if b.jenis in ("lingkaran", "donat") { gambar-lingkaran(b) } else { gambar-grafik(b) }; catatan-sumber(b) },
     )))
   }
 
@@ -1010,6 +1070,27 @@
     else if t == "gambar" { pembuka; gambar(b) }
     else if t == "grafik" { pembuka; grafik(b) }
     else if t == "pindah-halaman" { pagebreak(weak: true) }
+    else if t == "rumus" {
+      // Bentuk Typst disiapkan perender (rumus.ts); rumus tidak sah tampil sebagai peringatan, bukan galat kompilasi.
+      let ts = b.at("_typst", default: none)
+      block(width: 100%, above: 1.1em, below: 1.1em, breakable: false, {
+        if ts != none {
+          math.equation(block: true, numbering: none, alt: b.rumus, eval(ts, mode: "math"))
+        } else {
+          [#metadata((rumus: b.rumus, galat: b.at("_galat", default: none)))<rumus-galat>]
+          block(width: 100%, fill: rgb("#fdecea"), stroke: 0.6pt + rgb("#c0392b"), inset: 0.6em, radius: 2pt,
+            text(size: ukuran * 0.85, fill: rgb("#8e1c12"))[Rumus belum dapat ditampilkan#if b.at("_galat", default: none) != none [: #b._galat]. Teks: #raw(b.rumus)])
+        }
+        let ket = b.at("keterangan", default: ())
+        if ket.len() > 0 {
+          v(0.4em)
+          set par(justify: false)
+          [Keterangan:]
+          grid(columns: (auto, auto, 1fr), column-gutter: 0.5em, row-gutter: 0.45em, inset: (left: 1em),
+            ..ket.map(k => (k.simbol, [:], k.arti)).flatten())
+        }
+      })
+    }
     else { panic("Tipe blok tidak dikenal: " + t) }
   }
 
@@ -1468,9 +1549,25 @@
     let judul-bab = heading(level: 1, outlined: true, bookmarked: true, bab.judul)
     m-mulai
 
-    if bab.at("pembatas", default: none) != none {
+    let berkas-pembatas = bab.at("pembatas", default: none)
+    if berkas-pembatas != none or pembatas-otomatis {
       // Pembatas di halaman ganjil; baliknya genap; teks bab mulai ganjil berikutnya.
-      penuh(image(aset(bab.pembatas), width: W, height: H, fit: "cover", alt: "Pembatas Bab " + fmt-bab(i + 1) + ": " + bab.judul))
+      // Tanpa desain unggahan (dan opsi pembatas otomatis aktif): halaman warna aksen dengan nomor dan judul bab.
+      if berkas-pembatas != none {
+        penuh(image(aset(berkas-pembatas), width: W, height: H, fit: "cover", alt: "Pembatas Bab " + fmt-bab(i + 1) + ": " + bab.judul))
+      } else {
+        penuh(block(width: W, height: H, fill: aksen, {
+          for (k, f) in (0.9, 0.72, 0.54).enumerate() {
+            place(bottom + right, dx: W * f * 0.35, dy: W * f * 0.35, circle(radius: W * f * 0.5, stroke: (2.5pt - k * 0.6pt) + white.transparentize(70%), fill: none))
+          }
+          place(top + left, dx: W * 0.1, dy: H * 0.3, block(width: W * 0.8, {
+            set par(justify: false, leading: 0.3em)
+            text(font: font-judul, weight: "bold", size: ukuran * 9, fill: white, fmt-bab(i + 1))
+            v(0.4em)
+            text(font: font-judul, weight: "bold", size: ukuran * 2.6, fill: white, upper(bab.judul))
+          }))
+        }))
+      }
       place(hide(judul-bab))
       m-tanpa-marginal
       pagebreak()
@@ -1496,7 +1593,7 @@
 
     // Judul bab tampak. Dalam Angka: bila ada pembatas, judul bab sudah tampil di pembatas
     // sehingga isi bab langsung dimulai (running title tetap tercetak).
-    if not (da and bab.at("pembatas", default: none) != none) {
+    if not (da and (berkas-pembatas != none or pembatas-otomatis)) {
       m-awal-bab
       block(below: 2.2em, {
         set par(justify: false)

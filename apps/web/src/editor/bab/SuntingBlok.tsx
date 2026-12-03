@@ -1,5 +1,6 @@
 // Editor blok mengalir: narasi (paragraf, subjudul, daftar) diketik seperti di
 // pengolah kata; tabel, gambar, sorotan, dan pindah halaman berupa kartu di antaranya.
+import { EditorRumus, rumusBaru } from './EditorRumus.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { Blok, BlokGambar, BlokTabel } from '@publikasi-bps/model';
 import { useUrungkan } from '../../komponen.tsx';
@@ -109,7 +110,7 @@ export function SuntingBlok({ blok, onUbah, nonaktif, kunciGen, dalamLampiran, t
 
 function namaBlok(s: Segmen) {
   if (s.jenis === 'teks') return 'Narasi';
-  return ({ tabel: 'Tabel', gambar: 'Gambar', grafik: 'Grafik', sorotan: 'Sorotan', 'pindah-halaman': 'Pindah halaman' } as Record<string, string>)[s.blok.tipe] ?? s.blok.tipe;
+  return ({ tabel: 'Tabel', gambar: 'Gambar', grafik: 'Grafik', sorotan: 'Sorotan', rumus: 'Rumus', 'pindah-halaman': 'Pindah halaman' } as Record<string, string>)[s.blok.tipe] ?? s.blok.tipe;
 }
 
 function Kartu({ blok, onUbah, nonaktif }: { blok: Blok; onUbah: (b: Blok) => void; nonaktif?: boolean }) {
@@ -124,6 +125,7 @@ function Kartu({ blok, onUbah, nonaktif }: { blok: Blok; onUbah: (b: Blok) => vo
           onUbah={(doc) => onUbah({ ...blok, teks: docKeParagraf(doc) })} />
       </div>
     );
+    case 'rumus': return <EditorRumus rumus={blok} onUbah={onUbah} nonaktif={nonaktif} />;
     case 'pindah-halaman': return <p className="redup kecil">Isi berikutnya mulai di halaman baru.</p>;
     default: return null;
   }
@@ -143,6 +145,7 @@ function Sisipkan({ onPilih, akhir }: { onPilih: (b: Blok | 'teks') => void; akh
           <button type="button" role="menuitem" onClick={() => pilih(grafikBaru())}>Grafik dari data</button>
           <button type="button" role="menuitem" onClick={() => pilih(gambar)}>Gambar atau infografis (berkas)</button>
           <button type="button" role="menuitem" onClick={() => pilih({ tipe: 'sorotan', judul: 'Sorotan', teks: [] })}>Sorotan</button>
+          <button type="button" role="menuitem" onClick={() => pilih(rumusBaru())}>Rumus</button>
           <button type="button" role="menuitem" onClick={() => pilih({ tipe: 'pindah-halaman' })}>Pindah halaman</button>
           <button type="button" onClick={() => setBuka(false)}>Batal</button>
         </div>

@@ -3,6 +3,7 @@
 // "saran" adalah saran penyajian. Ekspor final tetap boleh setelah konfirmasi.
 import type { Blok, Gaya, Publikasi, Teks } from './schema.ts';
 import type { ProfilKantor } from './seri.ts';
+import { rumusKeTypst } from './rumus.ts';
 import { ISTILAH_ASING, istilahAsingTegak, kalimatPanjang, polaGaya, rentangTahunSalah, salahKapital } from './gaya-bahasa.ts';
 
 export interface Temuan {
@@ -193,7 +194,16 @@ export function periksa(p: Publikasi, opsi: { kantor?: ProfilKantor } = {}): Tem
           if (sr.nilai.length !== b.kategori.length) tambah({ kode: 'grafik-seri', tingkat: 'wajib', lokasi: `${lok} › ${sr.nama}`, pesan: `Seri berisi ${sr.nilai.length} nilai, kategori ${b.kategori.length}` });
         });
         if (!b.sumber?.trim()) tambah({ kode: 'grafik-sumber', tingkat: 'saran', lokasi: lok, pesan: 'Cantumkan sumber bila grafik disusun dari data publikasi lain atau beberapa sumber', rujukan: 'Pedoman §4.4.3 hlm. 98–99' });
-        if (b.seri.length > 4) tambah({ kode: 'grafik-seri-banyak', tingkat: 'saran', lokasi: lok, pesan: 'Batasi jumlah seri agar tetap terbaca, termasuk oleh pembaca buta warna', rujukan: 'Pedoman Gbr. 41' });
+        if (b.jenis === 'lingkaran' || b.jenis === 'donat') {
+          const nilai = b.seri[0]!.nilai.filter((v): v is number => v !== null);
+          if (nilai.some((v) => v < 0)) tambah({ kode: 'grafik-lingkaran-negatif', tingkat: 'wajib', lokasi: lok, pesan: 'Grafik lingkaran/donat tidak dapat memuat nilai negatif; pakai grafik batang' });
+          if (b.seri.length > 1) tambah({ kode: 'grafik-lingkaran-seri', tingkat: 'saran', lokasi: lok, pesan: `Grafik ${b.jenis} hanya memakai seri pertama (${b.seri[0]!.nama}); seri lain tidak digambar. Pakai batang bertumpuk untuk membandingkan komposisi`, rujukan: 'Pedoman Gbr. 41' });
+          if (b.kategori.length > 6) tambah({ kode: 'grafik-lingkaran-kategori', tingkat: 'saran', lokasi: lok, pesan: `${b.kategori.length} irisan sulit dibandingkan; batasi ±6 kategori (gabungkan sisanya menjadi "Lainnya") atau pakai batang horizontal`, rujukan: 'Pedoman Gbr. 41' });
+        } else if (b.seri.length > 4) tambah({ kode: 'grafik-seri-banyak', tingkat: 'saran', lokasi: lok, pesan: 'Batasi jumlah seri agar tetap terbaca, termasuk oleh pembaca buta warna', rujukan: 'Pedoman Gbr. 41' });
+      }
+      if (b.tipe === 'rumus') {
+        const h = rumusKeTypst(b.rumus);
+        if ('galat' in h) tambah({ kode: 'rumus', tingkat: 'wajib', lokasi: lokasiInduk, pesan: `Rumus "${b.rumus.slice(0, 50)}": ${h.galat}` });
       }
       if (b.tipe === 'paragraf' && PENANDA.test(teksPolos(b.teks))) tambah({ kode: 'isian-kosong', tingkat: 'wajib', lokasi: lokasiInduk, pesan: `Isian belum dilengkapi: "${teksPolos(b.teks).slice(0, 60)}"` });
     }

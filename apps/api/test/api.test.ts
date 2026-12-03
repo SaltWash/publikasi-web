@@ -420,6 +420,10 @@ describe('seri dan duplikasi', () => {
     assert.deepEqual({ ...r.isi.data.gaya }, { ...r.isi.data.gaya, kertas: 'A5', tataLetak: 'dalam-angka', penomoranTabelGambar: 'per-subbab', gayaTabel: 'dalam-angka', ornamen: 'sudut' });
     assert.equal((await penulis.post('/api/proyek', { seri: 'dalam-angka-kecamatan', tahunTerbit: 2026, kodeKecamatan: '61060' })).status, 422);
     assert.equal((await penulis.post('/api/proyek', { seri: 'tidak-ada', tahunTerbit: 2026 })).status, 422);
+    const shk = await penulis.post('/api/proyek', { seri: 'harga-konsumen', tahunTerbit: 2025 });
+    assert.equal(shk.status, 201);
+    assert.equal(shk.isi.data.meta.judulLengkap ?? `${shk.isi.data.meta.judul} ${shk.isi.data.meta.wilayah} ${shk.isi.data.meta.tahunJudul}`, 'Statistik Harga Konsumen Kabupaten Ketapang 2024');
+    assert.equal(shk.isi.data.meta.katalog, '7104002.6106');
     const p = (await penulis.get(`/api/proyek/${r.isi.id}/periksa`)).isi.temuan.map((t: any) => t.kode);
     assert.ok(!p.includes('kode-wilayah-katalog') && !p.includes('kode-unit'), p.join(','));
   });

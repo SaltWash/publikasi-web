@@ -48,6 +48,8 @@ export interface Seri {
   tingkat: 'kabupaten' | 'kecamatan';
   /** Tahun judul berupa rentang lima tahun sampai tahun sebelum terbit (mis. PDRB 2021–2025). */
   rentangLimaTahun?: boolean;
+  /** Tahun judul = tahun data, yaitu setahun sebelum terbit (mis. Statistik Harga Konsumen 2024 terbit 2025). */
+  tahunDataSebelum?: boolean;
   keterangan: string;
 }
 
@@ -56,12 +58,18 @@ export const SERI: Seri[] = [
   { id: 'dalam-angka-kecamatan', nama: 'Kecamatan … Dalam Angka', katalog: '1102001', periodisasi: 'rutin', tingkat: 'kecamatan', keterangan: 'Satu publikasi per kecamatan; katalog berakhiran kode kecamatan 7 digit' },
   { id: 'statistik-daerah', nama: 'Statistik Daerah', katalog: '1101002', periodisasi: 'rutin', tingkat: 'kabupaten', keterangan: 'Ringkasan kondisi daerah' },
   { id: 'statistik-kesra', nama: 'Statistik Kesejahteraan Rakyat', katalog: '4101002', periodisasi: 'rutin', tingkat: 'kabupaten', keterangan: 'Hasil Susenas' },
-  { id: 'indikator-kesra', nama: 'Indikator Kesejahteraan Rakyat', periodisasi: 'rutin', tingkat: 'kabupaten', keterangan: 'Nomor katalog belum tercatat; isi dari penetapan Direktorat Diseminasi' },
+  { id: 'indikator-kesra', nama: 'Indikator Kesejahteraan Rakyat', katalog: '4102004', periodisasi: 'rutin', tingkat: 'kabupaten', keterangan: '' },
   { id: 'ipm', nama: 'Indeks Pembangunan Manusia', katalog: '4102002', periodisasi: 'rutin', tingkat: 'kabupaten', keterangan: '' },
   { id: 'ketenagakerjaan', nama: 'Statistik Ketenagakerjaan', katalog: '2301004', periodisasi: 'rutin', tingkat: 'kabupaten', keterangan: 'Hasil Sakernas' },
-  { id: 'pdrb-lapangan-usaha', nama: 'Produk Domestik Regional Bruto … Menurut Lapangan Usaha', periodisasi: 'rutin', tingkat: 'kabupaten', rentangLimaTahun: true, keterangan: 'Rentang lima tahun' },
-  { id: 'pdrb-pengeluaran', nama: 'Produk Domestik Regional Bruto … Menurut Pengeluaran', periodisasi: 'rutin', tingkat: 'kabupaten', rentangLimaTahun: true, keterangan: 'Rentang lima tahun' },
-  { id: 'potensi-desa', nama: 'Statistik Potensi Desa', periodisasi: 'rutin', tingkat: 'kabupaten', keterangan: '' },
+  { id: 'pdrb-lapangan-usaha', nama: 'Produk Domestik Regional Bruto … Menurut Lapangan Usaha', katalog: '9302021', periodisasi: 'rutin', tingkat: 'kabupaten', rentangLimaTahun: true, keterangan: 'Rentang lima tahun' },
+  { id: 'pdrb-pengeluaran', nama: 'Produk Domestik Regional Bruto … Menurut Pengeluaran', katalog: '9302023', periodisasi: 'rutin', tingkat: 'kabupaten', rentangLimaTahun: true, keterangan: 'Rentang lima tahun' },
+  { id: 'potensi-desa', nama: 'Statistik Potensi Desa', katalog: '1105014', periodisasi: 'rutin', tingkat: 'kabupaten', keterangan: 'Hasil Podes' },
+  { id: 'harga-konsumen', nama: 'Statistik Harga Konsumen', katalog: '7104002', periodisasi: 'rutin', tingkat: 'kabupaten', tahunDataSebelum: true, keterangan: 'Tahun judul = tahun data' },
+  { id: 'harga-konsumen-perdesaan', nama: 'Statistik Harga Konsumen Perdesaan', katalog: '7104004', periodisasi: 'rutin', tingkat: 'kabupaten', tahunDataSebelum: true, keterangan: 'Tahun judul = tahun data' },
+  { id: 'hortikultura', nama: 'Statistik Pertanian Tanaman Hortikultura', katalog: '5204003', periodisasi: 'rutin', tingkat: 'kabupaten', tahunDataSebelum: true, keterangan: 'Tahun judul = tahun data' },
+  { id: 'pelabuhan-laut', nama: 'Statistik Pelabuhan Laut', katalog: '8304001', periodisasi: 'rutin', tingkat: 'kabupaten', tahunDataSebelum: true, keterangan: 'Tahun judul = tahun data' },
+  { id: 'transportasi-udara', nama: 'Statistik Transportasi Udara', katalog: '8303003', periodisasi: 'rutin', tingkat: 'kabupaten', tahunDataSebelum: true, keterangan: 'Tahun judul = tahun data' },
+  { id: 'survei-kebutuhan-data', nama: 'Analisis Hasil Survei Kebutuhan Data', katalog: '1399013', periodisasi: 'rutin', tingkat: 'kabupaten', tahunDataSebelum: true, keterangan: 'Tahun judul = tahun survei' },
   { id: 'lainnya', nama: 'Lainnya (judul bebas)', periodisasi: 'ad-hoc', tingkat: 'kabupaten', keterangan: '' },
 ];
 
@@ -80,7 +88,7 @@ export interface MasukanSeri {
 export function metadataSeri(m: MasukanSeri, kantor: ProfilKantor): Pick<Metadata, 'judul' | 'wilayah' | 'tahunJudul' | 'judulLengkap' | 'katalog' | 'nomorPublikasi' | 'issn' | 'periodisasi' | 'sifat'> {
   const s = SERI.find((x) => x.id === m.seri) ?? SERI.at(-1)!;
   const yy = String(m.tahunTerbit % 100).padStart(2, '0');
-  const tahunJudul = s.rentangLimaTahun ? `${m.tahunTerbit - 5}–${m.tahunTerbit - 1}` : String(m.tahunTerbit);
+  const tahunJudul = s.rentangLimaTahun ? `${m.tahunTerbit - 5}–${m.tahunTerbit - 1}` : String(s.tahunDataSebelum ? m.tahunTerbit - 1 : m.tahunTerbit);
   const kec = m.kecamatan?.trim().replace(/^kecamatan\s+/i, '');
   const wilayah = s.tingkat === 'kecamatan' ? `Kecamatan ${kec || '[Nama Kecamatan]'}` : kantor.wilayah;
   const akhiran = s.tingkat === 'kecamatan' ? (m.kodeKecamatan?.trim() || '[Kode Kecamatan]') : kantor.kodeWilayah;

@@ -40,6 +40,7 @@ function render(ubah = (d) => d, opsi = {}) {
     nomorTabel: ambil('<nomor-tabel>'),
     tambahan: ambil('<bagian-tambahan>'),
     tabelKolom: ambil('<tabel-kolom>'),
+    rumusGalat: ambil('<rumus-galat>'),
   };
 }
 
@@ -118,7 +119,7 @@ function ujiInvarian({ data, r, folio, jumlah }) {
   data.bab.forEach((b, i) => {
     const h = bab[i];
     assert.ok(ganjil(h.hal), `bab ${b.judul} mulai di halaman genap`);
-    if (b.pembatas) {
+    if (b.pembatas || data.gaya?.pembatasOtomatis) {
       assert.ok(r.tanpaMarginal.includes(h.hal) && r.tanpaMarginal.includes(h.hal + 1), `pembatas bab ${b.judul}`);
       if (data.gaya?.tataLetak === 'dalam-angka') {
         // Dalam Angka: judul bab sudah di pembatas; isi langsung mulai dengan running title.
@@ -381,6 +382,34 @@ describe('tata letak Dalam Angka', () => {
     // Satu tabel per halaman: tabel bernomor tidak berbagi halaman.
     const hal = h.nomorTabel.map((x) => x.hal);
     assert.equal(new Set(hal).size, hal.length, JSON.stringify(h.nomorTabel));
+  });
+});
+
+describe('grafik lingkaran, rumus, pembatas otomatis', () => {
+  const tambah = (d) => {
+    d.gaya.pembatasOtomatis = true;
+    d.bab.forEach((b) => delete b.pembatas);
+    d.bab[0].blok.push(
+      { tipe: 'grafik', jenis: 'lingkaran', judul: 'Komposisi Sumber Air Minum Rumah Tangga di Kabupaten Contoh (persen), 2024', kategori: ['Leding', 'Sumur', 'Air hujan', 'Lainnya'], seri: [{ nama: 'Persen', nilai: [21.4, 30.2, 39.1, 9.3] }], sumber: 'BPS' },
+      { tipe: 'grafik', jenis: 'donat', judul: 'Komposisi Personel Keamanan di Kabupaten Contoh (orang), 2025', kategori: ['TNI AD', 'TNI AL', 'POLRI'], seri: [{ nama: 'Orang', nilai: [373, 79, 547] }], satuan: 'orang', sumber: 'BPS' },
+      { tipe: 'rumus', rumus: 'AM = JPKK / (Jumlah Penduduk) × 100', keterangan: [{ simbol: 'AM', arti: 'Angka morbiditas' }, { simbol: 'JPKK', arti: 'Jumlah penduduk dengan keluhan kesehatan' }] },
+      { tipe: 'rumus', rumus: 'x = (a + b' },
+    );
+    return d;
+  };
+  test('grafik lingkaran/donat dan rumus tersusun; rumus tidak sah tampil sebagai peringatan, bukan galat kompilasi', () => {
+    const h = render(tambah);
+    ujiInvarian(h);
+    assert.equal(h.rumusGalat.length, 1);
+    assert.match(h.rumusGalat[0].galat, /belum ditutup/);
+  });
+  test('pembatas otomatis untuk bab tanpa desain; PDF/UA-1 tetap terpenuhi', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pub-bps-'));
+    fs.cpSync(path.join(CONTOH, 'aset'), path.join(dir, 'aset'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(tambah(structuredClone(dataContoh))));
+    const { dokumen } = kompilasi(dir, compiler);
+    fs.rmSync(dir, { recursive: true });
+    assert.match(Buffer.from(compiler.pdf(dokumen, { pdfStandard: 'ua-1' })).toString('latin1'), /pdfuaid:part/);
   });
 });
 

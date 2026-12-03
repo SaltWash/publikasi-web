@@ -12,6 +12,8 @@ const JENIS: Array<[Jenis, string]> = [
   ['batang-horizontal', 'Batang horizontal: label kategori panjang atau banyak'],
   ['batang-bertumpuk', 'Batang bertumpuk: komposisi bagian dari keseluruhan'],
   ['garis', 'Garis: perubahan menurut waktu'],
+  ['lingkaran', 'Lingkaran: komposisi satu seri (maks. ±6 kategori)'],
+  ['donat', 'Donat: komposisi satu seri, total di tengah'],
 ];
 
 export function grafikBaru(): BlokGrafik {
@@ -26,6 +28,7 @@ export function EditorGrafik({ grafik, onUbah, nonaktif }: { grafik: BlokGrafik;
   const [tempel, setTempel] = useState(false);
   const set = (p: Partial<BlokGrafik>) => onUbah({ ...grafik, ...p });
   const nk = grafik.kategori.length;
+  const lingkaran = grafik.jenis === 'lingkaran' || grafik.jenis === 'donat';
 
   const ubahNilai = (s: number, i: number, v: number | null) =>
     set({ seri: grafik.seri.map((x, j) => (j === s ? { ...x, nilai: Array.from({ length: nk }, (_, k) => (k === i ? v : x.nilai[k] ?? null)) } : x)) });
@@ -47,7 +50,9 @@ export function EditorGrafik({ grafik, onUbah, nonaktif }: { grafik: BlokGrafik;
         <Pilihan label="Lebar" nilai={grafik.lebar ?? 'penuh'} nonaktif={nonaktif} onUbah={(v) => set({ lebar: v })}
           opsi={[['penuh', 'Penuh'], ['tiga-perempat', 'Tiga perempat'], ['setengah', 'Setengah']]} />
       </div>
-      <Centang label="Tampilkan nilai pada batang/titik" nilai={!!grafik.labelNilai} nonaktif={nonaktif} onUbah={(v) => set({ labelNilai: v || undefined })} />
+      {lingkaran
+        ? <p className="redup kecil">Grafik {grafik.jenis} memakai seri pertama; persentase dihitung otomatis dan nilai tampil di legenda. Nilai harus positif; batasi ±6 kategori, gabungkan sisanya menjadi "Lainnya".</p>
+        : <Centang label="Tampilkan nilai pada batang/titik" nilai={!!grafik.labelNilai} nonaktif={nonaktif} onUbah={(v) => set({ labelNilai: v || undefined })} />}
 
       <div className="bilah-tabel">
         <label className="kecil">Format angka saat mengetik/menempel{' '}
@@ -104,10 +109,10 @@ export function EditorGrafik({ grafik, onUbah, nonaktif }: { grafik: BlokGrafik;
       )}
       <p className="redup kecil">Seri dibedakan dengan warna sekaligus gaya garis dan penanda, agar tetap terbaca oleh pembaca buta warna. Batasi jumlah seri.</p>
 
-      <Centang label="Garis acuan (tolok ukur)" nilai={!!grafik.garisAcuan} nonaktif={nonaktif}
+      {!lingkaran && <Centang label="Garis acuan (tolok ukur)" nilai={!!grafik.garisAcuan} nonaktif={nonaktif}
         petunjuk="mis. rata-rata provinsi atau target"
-        onUbah={(v) => set({ garisAcuan: v ? { nilai: 0, label: 'Acuan' } : undefined })} />
-      {grafik.garisAcuan && (
+        onUbah={(v) => set({ garisAcuan: v ? { nilai: 0, label: 'Acuan' } : undefined })} />}
+      {!lingkaran && grafik.garisAcuan && (
         <div className="grid-isian dua">
           <Isian label="Label acuan" nilai={grafik.garisAcuan.label} nonaktif={nonaktif} onUbah={(v) => set({ garisAcuan: { ...grafik.garisAcuan!, label: v } })} />
           <Isian label="Nilai acuan" nilai={String(grafik.garisAcuan.nilai).replace('.', ',')} nonaktif={nonaktif}

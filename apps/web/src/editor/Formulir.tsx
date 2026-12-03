@@ -171,6 +171,8 @@ export function FormTampilan() {
           opsi={[['monokrom', 'Monokrom bergaris horizontal'], ['warna', 'Bidang warna pada kepala'], ['tegas', 'Tegas: kepala berwarna penuh, baris berselang'], ['dalam-angka', 'Dalam Angka: kepala dan baris berwarna, tanpa garis']]} />
       </div>
       <Centang label='Tampilkan label "Bab N" di atas judul bab' nilai={g.labelBab ?? true} nonaktif={nonaktif} onUbah={(v) => set('labelBab', v)} />
+      <Centang label="Pembatas bab otomatis" nilai={!!g.pembatasOtomatis} nonaktif={nonaktif} onUbah={(v) => set('pembatasOtomatis', v || undefined)}
+        petunjuk="bab tanpa desain pembatas unggahan mendapat halaman warna aksen berisi nomor dan judul bab" />
     </Bagian>
   );
 }
